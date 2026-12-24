@@ -676,7 +676,9 @@ dialog p {
   padding: 0;
 }
 .playing::before {
-  background: linear-gradient(180deg, #0a092caa, transparent 21%, transparent 62%, #1107356b);
+  background:
+    linear-gradient(180deg, #0a092caa, transparent 21%, transparent 62%, #1107356b),
+    linear-gradient(90deg, #130b386d, transparent 29%, transparent 75%, #0f0a2d40);
   backdrop-filter: none;
 }
 .dancer {
@@ -739,7 +741,12 @@ dialog p {
   top: 17%;
   left: 3%;
   width: clamp(160px, 16vw, 270px);
-  text-shadow: 0 2px 10px #180928cf;
+}
+.score,
+.progress span {
+  text-shadow:
+    0 2px 3px #100927,
+    0 0 11px #180928ed;
 }
 .total,
 .verdict b,
@@ -808,7 +815,9 @@ dialog p {
 }
 .verdict b {
   font-size: clamp(43px, 5.4vw, 86px);
-  text-shadow: 0 4px #351451;
+  text-shadow:
+    0 4px #351451,
+    0 0 12px #180927a8;
   transform: rotate(-6deg);
 }
 .verdict span,
