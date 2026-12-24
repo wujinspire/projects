@@ -2,7 +2,12 @@ import { clamp, mid } from './dance'
 import type { Body, Cue, Limb, Point } from './dance'
 
 export type Mark = { x: number; y: number; visibility?: number }
-export type Frame = { body: Body | null; face: boolean; facing: boolean }
+export type Frame = {
+  body: Body | null
+  face: boolean
+  facing: boolean
+  faceStatus?: 'loading' | 'unavailable'
+}
 export const parts = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const
 export const labels = ['左臂', '右臂', '左腿', '右腿', '躯干']
 export const weights = [30, 30, 15, 15, 10]

@@ -51,7 +51,7 @@ export function camera(
     video.srcObject = media
     await video.play()
     if (stopped) return
-    status('正在加载动作和人脸模型…')
+    status('正在加载动作识别…')
     worker = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
     worker.onerror = () => fail('视觉模型出错，请用新版浏览器重试')
     worker.onmessage = ({ data }) => {

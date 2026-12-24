@@ -36,7 +36,6 @@ export function Session({ initial, track, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
   const [state, setState] = useState<State>('setup')
   const [reading, setFrame] = useState<Frame | null>(null)
-  const [streaming, setStreaming] = useState(false)
   const frame = reading ?? empty
   const [time, setTime] = useState(0)
   const [error, setError] = useState('')
@@ -82,8 +81,10 @@ export function Session({ initial, track, select, exit }: Props) {
     if (action === 'next' && state === 'result') prepare(nextTrack)
   })
   const status = remote ? phone.status : cam.status
-  const preview = mode === 'local' && state === 'setup' && streaming
   const ready = !status && reading !== null
+  const localPreview = mode === 'local' && cam.streaming && state === 'setup'
+  const phonePreview = remote && !status && state === 'setup' && phone.preview
+  const mirror = localPreview || phonePreview
   const hint = guidance(frame.body, frame.face)
 
   function prepare(song: Track) {
@@ -201,22 +202,17 @@ export function Session({ initial, track, select, exit }: Props) {
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
       <audio ref={audio} preload="auto" src={music(track)} onEnded={finish} />
-      <div className={preview ? 'sheet mirror-layout' : 'camera-root'}>
+      <div className={mirror ? 'sheet mirror-layout' : 'camera-root'}>
         <video
-          muted
-          autoPlay
-          playsInline
-          ref={cam.video}
-          className={preview ? 'mirror' : 'capture'}
-          aria-label="镜像预览"
-          aria-hidden={!preview}
-          onPlaying={() => setStreaming(true)}
-          onEmptied={() => setStreaming(false)}
+          {...cam.videoProps}
+          className={localPreview ? 'mirror' : 'capture'}
+          aria-hidden={!localPreview}
         />
+        {phonePreview && <img className="mirror" alt="手机镜像预览" src={phonePreview} />}
         {state === 'setup' && (
           <section
             className={
-              'setup-panel' + (preview ? '' : ' sheet') + (mode === 'choose' ? '' : ' calibration')
+              'setup-panel' + (mirror ? '' : ' sheet') + (mode === 'choose' ? '' : ' calibration')
             }
           >
             <button className="circle close" onClick={back} aria-label="返回">
@@ -267,7 +263,8 @@ export function Session({ initial, track, select, exit }: Props) {
                 {ready && <Signal frame={frame} />}
                 <p className="feedback" role="status">
                   {status ||
-                    (!reading && (remote ? '请在手机上开启摄像头' : '正在读取画面…')) ||
+                    (!reading &&
+                      (remote && !phonePreview ? '请在手机上开启摄像头' : '正在识别动作…')) ||
                     hint ||
                     (holding
                       ? '保持举手 · ' + Math.floor(holding / 10) + '%'
@@ -295,7 +292,11 @@ export function Session({ initial, track, select, exit }: Props) {
                 )}
                 <p className="note">
                   <ShieldCheck />
-                  视频不上传，人脸只提示朝向。
+                  {phonePreview
+                    ? '开跳后自动关闭大屏预览'
+                    : remote && ready
+                      ? '在手机上点「开启大屏预览」可查看自己'
+                      : '视频不上传，人脸只提示朝向。'}
                 </p>
                 <button className="text" onClick={() => start('practice')}>
                   先自由练习

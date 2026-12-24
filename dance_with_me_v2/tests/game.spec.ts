@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test'
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true })
 const player = (page: Page) => page.locator('audio')
+const modelLoad = { timeout: 45_000 }
 
 async function finishSong(page: Page) {
   await expect
@@ -17,7 +18,7 @@ async function finishSong(page: Page) {
 }
 
 async function startCamera(page: Page) {
-  await expect(page.getByText('人体已识别')).toBeVisible()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
   await expect(page.getByText(/已检测到人脸|正面入镜/)).toBeVisible()
   await button(page, '开始跟跳').click()
 }
@@ -93,6 +94,10 @@ test('Denying camera access still allows unscored practice', async ({ page, cont
 
 test('A face alone shows a mirror and permits starting before stepping back', async ({ page }) => {
   await page.setViewportSize({ width: 774, height: 686 })
+  let wasmLoads = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('.wasm')) wasmLoads++
+  })
   const photo = readFileSync('.studio/pose.jpg').toString('base64')
   await page.evaluate(async (src) => {
     const image = new Image()
@@ -114,9 +119,11 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   }, 'data:image/jpeg;base64,' + photo)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
-  await expect(page.getByText('退后，让肩膀和腰入镜')).toBeVisible()
   const mirror = page.getByLabel('镜像预览')
-  await expect(mirror).toBeVisible()
+  await expect(mirror).toBeVisible({ timeout: 5_000 })
+  await expect(button(page, '开始跟跳')).toBeEnabled(modelLoad)
+  await expect(page.getByText('退后，让肩膀和腰入镜')).toBeVisible()
+  expect(wasmLoads).toBe(1)
   await expect(mirror).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
   expect(await mirror.evaluate((v) => v.clientWidth)).toBeGreaterThan(300)
   const feedback = page.getByRole('status')
@@ -126,6 +133,17 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   await button(page, '开始跟跳').click()
   await expect(page.getByLabel('领舞')).toBeVisible()
   await expect(mirror).toHaveCSS('opacity', '0')
+  await expectScore(page)
+})
+
+test('Scoring starts even if face detection cannot load', async ({ page, context }) => {
+  await context.grantPermissions(['camera'])
+  await page.route('**/vision/face.tflite', (route) => route.abort())
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await expect(page.getByText('人脸提示不可用')).toBeVisible()
+  await button(page, '开始跟跳').click()
   await expectScore(page)
 })
 
@@ -152,6 +170,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   page,
   browser,
 }) => {
+  test.setTimeout(120_000)
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr.locator('canvas')).toBeVisible()
@@ -167,10 +186,37 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await phone.goto((await qr.getAttribute('href'))!)
   await expect(page.getByText('请在手机上开启摄像头')).toBeVisible()
   await expect(button(page, '开始跟跳')).toBeDisabled()
+  let loadPose!: () => void
+  const waitForPreview = new Promise<void>((resolve) => {
+    loadPose = resolve
+  })
+  await phone.route('**/vision/pose-full.task', async (route) => {
+    await waitForPreview
+    await route.continue()
+  })
   await button(phone, '开启摄像头').click()
-  await expect(phone.getByLabel('镜像预览')).toBeVisible()
+  await expect(phone.getByLabel('镜像预览')).toBeVisible({ timeout: 5_000 })
+  const mirror = page.getByRole('img', { name: '手机镜像预览' })
+  await expect(button(phone, '开启大屏预览')).toBeVisible()
+  await button(phone, '退出配对').click({ trial: true })
+  await phone.setViewportSize({ width: 844, height: 390 })
+  await expect(phone.getByRole('status')).toBeInViewport({ ratio: 1 })
+  await expect(button(phone, '开启大屏预览')).toBeInViewport({ ratio: 1 })
+  await expect(mirror).toHaveCount(0)
+  await button(phone, '开启大屏预览').click()
+  await expect(mirror).toBeVisible({ timeout: 5_000 })
+  await expect(mirror).toHaveJSProperty('naturalWidth', 480)
+  await expect(button(page, '开始跟跳')).toBeDisabled()
+  loadPose()
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await button(phone, '关闭大屏预览').click()
+  await expect(mirror).toHaveCount(0)
+  await button(phone, '开启大屏预览').click()
+  await expect(mirror).toBeVisible()
   await startCamera(page)
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+  await expect(mirror).toHaveCount(0)
+  await expect(button(phone, '关闭大屏预览')).toHaveCount(0)
   await expectScore(page)
   await button(phone, '暂停').click()
   await expect(player(page)).toHaveJSProperty('paused', true)
@@ -181,6 +227,8 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
   await button(phone, '下一首').click()
   await expect(page.getByRole('heading', { name: 'Laser Loop' })).toBeVisible()
+  await expect(button(phone, '开启大屏预览')).toBeVisible()
+  await expect(mirror).toHaveCount(0)
   await startCamera(page)
   await button(phone, '结束连接').click()
   await expect(button(phone, '开始跳舞')).toBeVisible()
@@ -232,7 +280,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     })
     await button(page, '开始跳舞').click()
     await button(page, /本机摄像头/).click()
-    await expect(page.getByLabel('领舞')).toBeVisible({ timeout: 25_000 })
+    await expect(page.getByLabel('领舞')).toBeVisible(modelLoad)
     await expect(page.locator('.final-score')).toBeVisible({ timeout: 110_000 })
     const score = await page.locator('.final-score').innerText()
     console.log('Synthetic camera', score)

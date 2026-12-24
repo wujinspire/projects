@@ -14,8 +14,11 @@ export default defineConfig({
     {
       name: 'local-pairing',
       configureServer(server) {
-        server.middlewares.use((req, _, next) => {
-          if (req.url?.startsWith('/vision/')) req.url = req.url.split('?')[0]
+        server.middlewares.use((req, res, next) => {
+          if (req.url?.startsWith('/vision/')) {
+            req.url = req.url.split('?')[0]
+            res.setHeader('Cache-Control', 'public, max-age=3600')
+          }
           next()
         })
         server.middlewares.use('/api/pair', async (req, res) => {

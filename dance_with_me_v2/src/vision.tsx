@@ -1,4 +1,4 @@
-import { Camera, Check, RefreshCw, ScanFace, Smartphone, X } from 'lucide-react'
+import { Camera, Check, Monitor, RefreshCw, ScanFace, Smartphone, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useRef, useState } from 'react'
 
@@ -35,6 +35,7 @@ export function useStayAwake() {
 
 export function useCamera(active: boolean, receive: Capture) {
   const video = useRef<HTMLVideoElement>(null)
+  const [streaming, setStreaming] = useState(false)
   const [status, setStatus] = useState('等待摄像头')
   const [retry, setRetry] = useState(0)
   const fn = useRef(receive)
@@ -42,12 +43,22 @@ export function useCamera(active: boolean, receive: Capture) {
   useEffect(() => {
     if (active) return camera(video.current!, (...args) => fn.current(...args), setStatus)
   }, [active, retry])
-  return { video, status, retry: () => setRetry((n) => n + 1) }
+  const videoProps = {
+    ref: video,
+    autoPlay: true,
+    playsInline: true,
+    muted: true,
+    'aria-label': '镜像预览',
+    onPlaying: () => setStreaming(true),
+    onEmptied: () => setStreaming(false),
+  }
+  return { video, videoProps, streaming, status, retry: () => setRetry((n) => n + 1) }
 }
 
 export function usePair(active: boolean, capture: Capture, control: (action: string) => void) {
   const [status, setStatus] = useState('等待手机扫码')
   const [room, setRoom] = useState('')
+  const [preview, setPreview] = useState('')
   const fn = useRef({ capture, control })
   fn.current = { capture, control }
   const peer = useRef<ReturnType<typeof connect> | null>(null)
@@ -61,17 +72,27 @@ export function usePair(active: boolean, capture: Capture, control: (action: str
   }, [active])
   useEffect(() => {
     if (!active || !room) return
+    let expiry = 0
     const link = connect(
       room,
       'offer',
       setStatus,
       (...args) => fn.current.capture(...args),
       (action) => fn.current.control(action),
+      (image) => {
+        clearTimeout(expiry)
+        setPreview(image)
+        if (image) expiry = window.setTimeout(() => setPreview(''), 1200)
+      },
     )
     peer.current = link
-    return () => link.close()
+    return () => {
+      clearTimeout(expiry)
+      setPreview('')
+      link.close()
+    }
   }, [active, room])
-  return { room, status, refresh, peer }
+  return { room, status, refresh, peer, preview }
 }
 
 export function Code({ room }: { room: string }) {
@@ -88,6 +109,9 @@ export function Code({ room }: { room: string }) {
 }
 
 export function Signal({ frame }: { frame: Frame }) {
+  let face = frame.face ? (frame.facing ? '人脸正面入镜' : '已检测到人脸') : '未检测到人脸'
+  if (frame.faceStatus === 'loading') face = '人脸加载中'
+  if (frame.faceStatus === 'unavailable') face = '人脸提示不可用'
   return (
     <div className="signals">
       <span className={frame.body ? 'ok' : ''}>
@@ -96,7 +120,7 @@ export function Signal({ frame }: { frame: Frame }) {
       </span>
       <span className={frame.face ? 'ok' : ''}>
         <ScanFace />
-        {frame.face ? (frame.facing ? '人脸正面入镜' : '已检测到人脸') : '未检测到人脸'}
+        {face}
       </span>
     </div>
   )
@@ -105,13 +129,16 @@ export function Signal({ frame }: { frame: Frame }) {
 export function Phone({ room }: { room: string }) {
   useStayAwake()
   const [enabled, setEnabled] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
   const [frame, setFrame] = useState(empty)
   const [action, setAction] = useState('setup')
   const playing = action === 'playing'
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
-  const cam = useCamera(enabled && !connection && !done, (frame, latency) => {
+  const active = enabled && !connection && !done
+  const showMirror = active && !playing
+  const cam = useCamera(active, (frame, latency) => {
     link.current?.send({ frame, latency })
     setFrame(frame)
   })
@@ -123,78 +150,125 @@ export function Phone({ room }: { room: string }) {
     link.current = peer
     return () => peer.close()
   }, [room])
+  const canPreview = active && action === 'setup' && cam.streaming
+  useEffect(() => {
+    if (!sharing) return
+    if (!canPreview) {
+      setSharing(false)
+      return
+    }
+    const peer = link.current!
+    const video = cam.video.current!
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')!
+    const timer = window.setInterval(() => {
+      if (document.hidden || video.readyState < 2) return
+      const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight))
+      const width = Math.round(video.videoWidth * scale)
+      const height = Math.round(video.videoHeight * scale)
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
+      ctx.drawImage(video, 0, 0, width, height)
+      let preview = canvas.toDataURL('image/jpeg', 0.55)
+      if (preview.length >= 60_000) preview = canvas.toDataURL('image/jpeg', 0.2)
+      if (preview.length < 60_000) peer.send({ preview })
+    }, 150)
+    return () => {
+      clearInterval(timer)
+      peer.send({ action: 'hide-preview' })
+    }
+  }, [sharing, canPreview, cam.video])
   const stop = () => {
     link.current?.close()
     location.replace('/')
   }
   return (
     <main className="center phone">
-      <div className="sheet">
+      <div className={showMirror ? 'sheet mirror-layout' : 'sheet'}>
         <button className="circle close" onClick={stop} aria-label="退出配对">
           <X />
         </button>
-        <div className="kicker">
-          <Smartphone /> PHONE CAMERA
-        </div>
-        <h2>手机摄像头</h2>
-        <p>{connection || '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。'}</p>
-        {!connection && !enabled && (
-          <button className="primary" onClick={() => setEnabled(true)}>
-            <Camera /> 开启摄像头
-          </button>
-        )}
         <video
-          muted
-          autoPlay
-          playsInline
-          ref={cam.video}
-          hidden={!enabled || !!connection || done}
-          className={playing ? 'capture' : 'mirror'}
-          aria-label="镜像预览"
-          aria-hidden={playing}
+          {...cam.videoProps}
+          hidden={!active}
+          className={showMirror ? 'mirror' : 'capture'}
+          aria-hidden={!showMirror}
         />
-        {done && !connection && (
-          <>
-            <p>本曲结束，摄像头已关闭。选下一首后重新开启。</p>
-            <button className="primary" onClick={() => link.current?.send({ action: 'next' })}>
-              下一首
+        <section>
+          {!showMirror && (
+            <>
+              <div className="kicker">
+                <Smartphone /> PHONE CAMERA
+              </div>
+              <h2>手机摄像头</h2>
+              <p>{connection || '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。'}</p>
+            </>
+          )}
+          {!connection && !enabled && (
+            <button className="primary" onClick={() => setEnabled(true)}>
+              <Camera /> 开启摄像头
             </button>
-          </>
-        )}
-        {enabled && !connection && !done && (
-          <>
-            <Signal frame={frame} />
-            <p className="feedback">
-              {cam.status ||
-                guidance(frame.body, frame.face) ||
-                (action === 'setup'
-                  ? '请看大屏，双手直举 1 秒开始。'
-                  : playing
-                    ? '全身已入镜，请看大屏跟跳。'
-                    : '大屏已暂停。')}
-            </p>
-            {cam.status.includes('请') && !cam.status.includes('允许') && (
-              <button className="secondary" onClick={cam.retry}>
-                <RefreshCw />
-                重试
+          )}
+          {done && !connection && (
+            <>
+              <p>本曲结束，摄像头已关闭。选下一首后重新开启。</p>
+              <button className="primary" onClick={() => link.current?.send({ action: 'next' })}>
+                下一首
               </button>
-            )}
-            {action === 'paused' && (
-              <button className="primary" onClick={() => link.current?.send({ action: 'resume' })}>
-                继续
-              </button>
-            )}
-            {playing && (
-              <button className="primary" onClick={() => link.current?.send({ action: 'pause' })}>
-                暂停
-              </button>
-            )}
-          </>
-        )}
-        <p className="note">视频只在手机上处理，请保持此页面亮屏。</p>
-        <button className="text" onClick={stop}>
-          <Check /> 结束连接
-        </button>
+            </>
+          )}
+          {active && (
+            <>
+              {!cam.status && <Signal frame={frame} />}
+              <p className="feedback" role="status">
+                {cam.status ||
+                  guidance(frame.body, frame.face) ||
+                  (action === 'setup'
+                    ? '双手举高 1 秒，自动开跳'
+                    : playing
+                      ? '全身已入镜，请看大屏跟跳。'
+                      : '大屏已暂停。')}
+              </p>
+              {canPreview && (
+                <button
+                  className="secondary"
+                  aria-pressed={sharing}
+                  onClick={() => setSharing(!sharing)}
+                >
+                  <Monitor />
+                  {sharing ? '关闭大屏预览' : '开启大屏预览'}
+                </button>
+              )}
+              {cam.status.includes('请') && !cam.status.includes('允许') && (
+                <button className="secondary" onClick={cam.retry}>
+                  <RefreshCw />
+                  重试
+                </button>
+              )}
+              {action === 'paused' && (
+                <button
+                  className="primary"
+                  onClick={() => link.current?.send({ action: 'resume' })}
+                >
+                  继续
+                </button>
+              )}
+              {playing && (
+                <button className="primary" onClick={() => link.current?.send({ action: 'pause' })}>
+                  暂停
+                </button>
+              )}
+            </>
+          )}
+          <p className="note">
+            {canPreview
+              ? '仅配对大屏可见，开跳后自动关闭。'
+              : '动作在手机上识别，请保持此页面亮屏。'}
+          </p>
+          <button className="text" onClick={stop}>
+            <Check /> 结束连接
+          </button>
+        </section>
       </div>
     </main>
   )

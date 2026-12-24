@@ -8,6 +8,7 @@ export function connect(
   onStatus: (message: string) => void,
   receive?: Capture,
   control?: (action: string) => void,
+  preview?: (image: string) => void,
 ) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
   const controller = new AbortController()
@@ -28,9 +29,9 @@ export function connect(
   }
 
   function send(data: object) {
-    if (channel.readyState === 'open' && channel.bufferedAmount < 32000) {
-      channel.send(JSON.stringify(data))
-    }
+    if (channel.readyState !== 'open') return
+    if (channel.bufferedAmount >= 32000 && !('action' in data)) return
+    channel.send(JSON.stringify(data))
   }
 
   channel.onopen = () => {
@@ -43,6 +44,10 @@ export function connect(
     if (msg.ping) send({ pong: msg.ping })
     if (msg.pong) rtt = performance.now() - msg.pong
     if (msg.frame) receive?.(msg.frame, msg.latency + rtt / 2)
+    if (typeof msg.preview === 'string' && msg.preview.startsWith('data:image/jpeg;base64,')) {
+      preview?.(msg.preview)
+    }
+    if (msg.action === 'hide-preview') preview?.('')
     if (msg.action) control?.(msg.action)
   }
   channel.onclose = () => close('连接已断开，请重新扫码')

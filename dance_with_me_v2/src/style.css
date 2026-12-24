@@ -666,9 +666,6 @@ dialog p {
 .fair {
   color: var(--fair);
 }
-.phone .mirror {
-  max-height: 40vh;
-}
 .phone {
   background: radial-gradient(ellipse at top, #403469, #110d21);
 }
@@ -684,8 +681,9 @@ dialog p {
   color: #fff;
   margin-bottom: 22px;
 }
-.phone .feedback {
-  font-size: clamp(22px, 5vw, 28px);
+.phone .secondary[aria-pressed='true'] {
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .setup-panel .text {
   display: flex;
@@ -1612,6 +1610,7 @@ dialog p {
   }
   .mirror-layout .close {
     background: #17132de6;
+    z-index: 1;
     right: 20px;
     top: 20px;
   }
@@ -1637,7 +1636,7 @@ dialog p {
 
 @media (max-height: 700px) {
   .mirror-layout .kicker,
-  .mirror-layout .note {
+  .game .mirror-layout .note {
     display: none;
   }
   .mirror-layout h2 {
