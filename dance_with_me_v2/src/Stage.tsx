@@ -1,0 +1,221 @@
+import { ChevronRight, Maximize, Pause, Volume2, VolumeX, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+
+import { coach, pictogram } from './coach'
+import { clamp, danceAt } from './dance'
+import type { Cue, Track } from './dance'
+import { clock } from './catalog'
+import { guidance, labels, weights } from './score'
+import type { Frame, Judge } from './score'
+
+type Props = {
+  track: Track
+  judge: Judge
+  time: number
+  frame: Frame
+  practice: boolean
+  demo: boolean
+  pause: () => void
+  audio: HTMLAudioElement
+}
+
+const rating = (value: number) => (value > 0.8 ? 'ok' : value > 0.5 ? 'fair' : 'bad')
+
+type IconProps = { cue: Cue; active?: boolean; values?: number[] }
+
+export function IconPose({ cue, active = false, values }: IconProps) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current!.getContext('2d')!
+    const style = getComputedStyle(c.canvas)
+    const colors = values?.map((v) => style.getPropertyValue('--' + rating(v)))
+    c.clearRect(0, 0, 240, 240)
+    pictogram(c, cue.pose, active, colors)
+  }, [cue, active, values])
+  return <canvas width="240" height="240" ref={ref} aria-label={cue.name} />
+}
+
+function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'>) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current!
+    const c = canvas.getContext('2d')!
+    const stacked = window.matchMedia('(max-aspect-ratio: 3/4)')
+    let id = 0
+    function draw() {
+      id = requestAnimationFrame(draw)
+      const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))
+      const h = Math.round(canvas.clientHeight * Math.min(devicePixelRatio, 2))
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w
+        canvas.height = h
+      }
+      const t = audio.currentTime
+      const beat = ((t - track.offset) * track.bpm) / 60
+      const i = judge.cues.findIndex((cue) => cue.time > t)
+      const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
+      c.clearRect(0, 0, w, h)
+      c.save()
+      const scale = Math.min(h / 624, w / (stacked.matches ? 678 : 1170))
+      c.translate(w / 2, h * 0.54 + scale * 222)
+      c.scale(scale, scale)
+      c.fillStyle = '#1d0d46a0'
+      c.beginPath()
+      c.ellipse(0, 32, 165, 19, 0, 0, Math.PI * 2)
+      c.fill()
+      const phase = beat - Math.floor(beat)
+      c.strokeStyle = 'rgba(255,249,200,' + (1 - phase) * 0.72 + ')'
+      c.lineWidth = 4 - 2 * phase
+      c.beginPath()
+      c.ellipse(0, 29, 155 + 66 * phase, 23 + 11 * phase, 0, 0, Math.PI * 2)
+      c.stroke()
+      coach(c, pose, beat, track.stage)
+      c.restore()
+    }
+    draw()
+    return () => cancelAnimationFrame(id)
+  }, [audio, judge, track])
+  return <canvas aria-label="领舞" className="dancer" ref={ref} />
+}
+
+export function Parts({ values }: { values?: number[] }) {
+  return (
+    <div className="parts">
+      {labels.map((label, i) => {
+        const v = values?.[i]
+        return (
+          <div key={i} className={v === undefined ? '' : rating(v)}>
+            <span>{label}</span>
+            <i>
+              <b style={{ width: (v ?? 1) * 100 + '%' }} />
+            </i>
+            <strong>
+              {v === undefined ? weights[i] + '%' : Math.round(v * weights[i]) + '/' + weights[i]}
+            </strong>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function Stage({ track, judge, time, frame, practice, demo, pause, audio }: Props) {
+  const [muted, setMuted] = useState(audio.muted)
+  const period = 60 / track.bpm
+  const next = judge.cues.findIndex((cue) => cue.time > time - 0.18)
+  const target = next >= 0 ? judge.cues[next] : null
+  const upcoming = next >= 0 ? judge.cues[next + 1] : null
+  const beats = (judge.cues[0].time - time) / period
+  const hit = judge.hits.at(-1)
+  const focus = hit && time - judge.cues[hit.index].time < 1.4
+  const remaining = target ? clamp((target.time - time) / (period * 2)) : 0
+  const hint = guidance(frame.body)
+  return (
+    <>
+      <Dancer {...{ track, judge, audio }} />
+      <div className="hud">
+        <div className="song-title">
+          <b>{track.title}</b>
+          <small>
+            {demo ? '模拟跟跳 · 不记纪录' : practice ? '自由练习 · 不计分' : '镜像跟跳'}
+          </small>
+        </div>
+        <div className="progress">
+          <div>
+            <i style={{ width: clamp(time / track.duration) * 100 + '%' }} />
+          </div>
+          <span>
+            {clock(time)} / {clock(track.duration)}
+          </span>
+        </div>
+        <button
+          className="circle audio"
+          onClick={() => {
+            audio.muted = !muted
+            setMuted(!muted)
+          }}
+          aria-label={muted ? '取消静音' : '静音'}
+        >
+          {muted ? <VolumeX /> : <Volume2 />}
+        </button>
+        {document.fullscreenEnabled && (
+          <button
+            className="circle expand"
+            aria-label="全屏"
+            onClick={() =>
+              document.fullscreenElement
+                ? document.exitFullscreen()
+                : document.documentElement.requestFullscreen()
+            }
+          >
+            <Maximize />
+          </button>
+        )}
+        <button className="circle" aria-label="暂停" onClick={pause}>
+          <Pause fill="currentColor" />
+        </button>
+      </div>
+      {!practice && (
+        <aside className="score">
+          <div className="total">{String(judge.score).padStart(5, '0')}</div>
+          <strong>
+            <Zap fill="currentColor" size={19} />
+            {judge.combo} 连击
+          </strong>
+          <div className="breakdown">
+            <span>
+              {hit ? judge.cues[hit.index].name : '各部位分值'}
+              {hit && <b>{hit.score}/100</b>}
+            </span>
+            <Parts values={hit?.parts} />
+          </div>
+          {focus && (
+            <div className="verdict" key={hit.index}>
+              <b className={hit.grade}>{hit.grade}</b>
+              {hit.hint && <span>{hit.hint}</span>}
+            </div>
+          )}
+        </aside>
+      )}
+      <div className="cues">
+        {target && (
+          <div className="target">
+            <label>{remaining < 0.1 ? '现在！' : '准备'}</label>
+            <div
+              className="ring"
+              style={{
+                background: 'conic-gradient(#d8ff37 ' + remaining * 360 + 'deg,#ffffff50 0deg)',
+              }}
+            >
+              <div>
+                <IconPose cue={target} active />
+              </div>
+            </div>
+            <strong>{target.name}</strong>
+          </div>
+        )}
+        {upcoming && (
+          <div className="next">
+            <ChevronRight />
+            <IconPose cue={upcoming} />
+            <span>{upcoming.name}</span>
+          </div>
+        )}
+      </div>
+      {beats > 0 && (
+        <div className="count" key={Math.ceil(beats)}>
+          {beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
+        </div>
+      )}
+      {beats <= 0 && !practice && !demo && hint && <div className="warning">{hint}</div>}
+      <div className="beatline">
+        {[0, 1, 2, 3].map((i) => (
+          <i
+            key={i}
+            className={Math.round((time - track.offset) / period) % 4 === i ? 'lit' : ''}
+          />
+        ))}
+      </div>
+    </>
+  )
+}

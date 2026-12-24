@@ -1,0 +1,198 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: true })
+const player = (page: Page) => page.locator('audio')
+
+async function finishSong(page: Page) {
+  await expect
+    .poll(() => player(page).evaluate((a: HTMLAudioElement) => a.duration))
+    .toBeGreaterThan(1)
+  await player(page).evaluate((audio: HTMLAudioElement) => {
+    audio.currentTime = audio.duration - 1
+  })
+}
+
+async function startCamera(page: Page) {
+  await expect(page.getByText('人体已识别')).toBeVisible()
+  await expect(page.getByText(/已检测到人脸|正面入镜/)).toBeVisible()
+  await button(page, '开始跟跳').click()
+}
+
+async function expectScore(page: Page) {
+  await expect(page.locator('.total')).toHaveText(/^[0-9]*[1-9][0-9]*$/)
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(button(page, '开始跳舞')).toBeVisible()
+})
+
+test('Preview, save and remove a favorite across reloads', async ({ page }) => {
+  await button(page, '试听').click()
+  await expect(button(page, '暂停')).toBeVisible()
+  await button(page, '暂停').click()
+  await expect(player(page)).toHaveJSProperty('paused', true)
+  await button(page, '收藏').click()
+  await page.reload()
+  await button(page, '我的收藏').click()
+  await expect(page.locator('[aria-pressed=true]')).toHaveCount(1)
+  await button(page, '取消收藏').click()
+  await expect(page.locator('[aria-pressed]')).toHaveCount(0)
+})
+
+test('Simulated play scores in sync and never records a personal best', async ({ page }) => {
+  const fullSong = process.env.E2E_FULL === '1'
+  if (fullSong) test.setTimeout(150_000)
+  await button(page, '开始跳舞').click()
+  await button(page, '模拟跟跳').click()
+  await expect(page.getByLabel('领舞')).toBeVisible()
+  await expectScore(page)
+  await button(page, '暂停').click()
+  await expect(player(page)).toHaveJSProperty('paused', true)
+  await button(page, '继续').click()
+  await expect(player(page)).toHaveJSProperty('paused', false)
+  if (!fullSong) await finishSong(page)
+  await expect(page.getByText(/模拟成绩/)).toBeVisible({ timeout: fullSong ? 120_000 : 15_000 })
+  if (fullSong) {
+    await expect(page.locator('.final-score')).toHaveText(/^10,?000/)
+    await expect(page.getByText(/完美动作/)).toHaveText(/(\d+)\s*\/\s*\1$/)
+  }
+  await button(page, '动作复盘').click()
+  const review = page.getByRole('dialog', { name: '动作复盘' })
+  await expect(review).toBeVisible()
+  await review.getByRole('slider').press('Home')
+  await expect(review.getByRole('heading')).toHaveText('双臂平展')
+  await expect(review.locator('.factors')).toContainText('节拍 × 100%')
+  await button(page, '下个动作').click()
+  await expect(review.getByRole('heading')).toHaveText('屈肘亮相')
+  await review.getByRole('slider').press('End')
+  await expect(button(page, '下个动作')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(review).toBeHidden()
+  await button(page, '返回曲库').click()
+  await expect(page.getByText(/个人最佳/)).toHaveCount(0)
+})
+
+test('Denying camera access still allows unscored practice', async ({ page, context }) => {
+  await context.grantPermissions([])
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText(/无法打开摄像头/)).toBeVisible()
+  await button(page, '先自由练习').click()
+  await expect(page.getByLabel('领舞')).toBeVisible()
+  await expect(page.locator('.total')).toHaveCount(0)
+  await expect(player(page)).toHaveJSProperty('paused', false)
+  await finishSong(page)
+  await expect(page.getByText('练习完成')).toBeVisible()
+  await expect(page.locator('.final-score')).toHaveCount(0)
+})
+
+test('A real pose and face pass through MediaPipe, then capture stops', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await startCamera(page)
+  const track = await page
+    .locator('video')
+    .evaluateHandle((v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0])
+  await expectScore(page)
+  await finishSong(page)
+  await expect(button(page, '再跳一次')).toBeVisible()
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await button(page, '返回曲库').click()
+  await expect(page.getByText(/个人最佳/)).toBeVisible()
+})
+
+test('Phone sends pose and pause commands to a separate display, then disconnects', async ({
+  page,
+  browser,
+}) => {
+  await button(page, '手机配对').click()
+  const qr = page.getByRole('link', { name: '打开手机端' })
+  await expect(qr.locator('canvas')).toBeVisible()
+  await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    permissions: ['camera'],
+  })
+  await phone.goto('/')
+  await expect(button(phone, '开始跳舞')).toBeVisible()
+  await phone.goto((await qr.getAttribute('href'))!)
+  await button(phone, '开启摄像头').click()
+  await startCamera(page)
+  await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+  await expectScore(page)
+  await button(phone, '暂停').click()
+  await expect(player(page)).toHaveJSProperty('paused', true)
+  await button(phone, '继续').click()
+  await expect(player(page)).toHaveJSProperty('paused', false)
+  await finishSong(page)
+  await expect(phone.getByText(/摄像头已关闭/)).toBeVisible()
+  await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
+  await button(phone, '下一首').click()
+  await expect(page.getByRole('heading', { name: 'Laser Loop' })).toBeVisible()
+  await startCamera(page)
+  await button(phone, '结束连接').click()
+  await expect(button(phone, '开始跳舞')).toBeVisible()
+  await expect(button(page, '重新连接')).toBeVisible()
+  await expect(player(page)).toHaveJSProperty('paused', true)
+  await phone.close()
+})
+
+if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
+  test('The animated camera stream triggers hands-free play and scores the full song', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000)
+    await page.evaluate(async () => {
+      const source = (file: string) => import('/src/' + file + '.ts')
+      const { coach } = await source('coach')
+      const { chart, danceAt, target } = await source('dance')
+      const { songs } = await source('catalog')
+      const track = songs[0]
+      const cues = chart(track)
+      const canvas = document.createElement('canvas')
+      canvas.width = 800
+      canvas.height = 720
+      const c = canvas.getContext('2d')!
+      navigator.mediaDevices.getUserMedia = async () => {
+        const start = performance.now()
+        function draw() {
+          const t = document.querySelector('audio')!.currentTime
+          const beat = ((t - 0.055 - track.offset) * track.bpm) / 60
+          const i = cues.findIndex((cue: { beat: number }) => cue.beat > beat)
+          const pose =
+            t > 0
+              ? danceAt(cues, i < 0 ? cues.length : i, beat)
+              : target(performance.now() - start > 3500 ? 'up' : 'open')
+          c.fillStyle = '#dfd3c4'
+          c.fillRect(0, 0, 800, 720)
+          c.fillStyle = '#ac9889'
+          c.fillRect(0, 590, 800, 130)
+          c.save()
+          c.translate(400, 620)
+          c.scale(-1, 1)
+          coach(c, pose, beat, 1)
+          c.restore()
+          requestAnimationFrame(draw)
+        }
+        draw()
+        return canvas.captureStream(25)
+      }
+    })
+    await button(page, '开始跳舞').click()
+    await button(page, /本机摄像头/).click()
+    await expect(page.getByLabel('领舞')).toBeVisible({ timeout: 25_000 })
+    await expect(page.locator('.final-score')).toBeVisible({ timeout: 110_000 })
+    const score = await page.locator('.final-score').innerText()
+    console.log('Synthetic camera', score)
+    expect(parseInt(score, 10)).toBeGreaterThan(7000)
+  })
+}

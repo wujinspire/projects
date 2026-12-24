@@ -1,0 +1,176 @@
+import { clamp, mid } from './dance'
+import type { Body, Cue, Limb, Point } from './dance'
+
+export type Mark = { x: number; y: number; visibility?: number }
+export type Frame = { body: Body | null; face: boolean; facing: boolean }
+export const parts = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const
+export const labels = ['左臂', '右臂', '左腿', '右腿', '躯干']
+export const weights = [30, 30, 15, 15, 10]
+export const empty: Frame = { body: null, face: false, facing: false }
+export const windowSec = 0.34
+
+export function readBody(landmarks: Mark[], width: number, height: number): Body | null {
+  if (landmarks.length < 29 || width < 1 || height < 1) return null
+  function read(i: number): Point {
+    const { x, y, visibility = 1 } = landmarks[i]
+    const visible = x >= 0 && x <= 1 && y >= 0 && y <= 1
+    return { x: (1 - x) * width, y: y * height, v: visible ? visibility : 0 }
+  }
+  const limb = (i: number): Limb => [read(i), read(i + 2), read(i + 4)]
+  const body = { leftArm: limb(11), rightArm: limb(12), leftLeg: limb(23), rightLeg: limb(24) }
+  const [hip, neck] = torso(body)
+  if (Math.min(hip.v, neck.v) < 0.5 || dist(hip, neck) < height * 0.07) return null
+  return body
+}
+
+const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
+const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x)
+const gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+const torso = (b: Body) =>
+  [mid(b.leftLeg[0], b.rightLeg[0]), mid(b.leftArm[0], b.rightArm[0])] as const
+
+export function visible(limb: Limb) {
+  return limb.every((p) => p.v >= 0.5 && Number.isFinite(p.x) && Number.isFinite(p.y))
+}
+
+export function guidance(body: Body | null) {
+  if (!body) return '面向镜头，向后站一点'
+  if (!visible(body.leftLeg) || !visible(body.rightLeg)) return '退后一点，让双脚入镜'
+  if (!visible(body.leftArm) || !visible(body.rightArm)) return '双手保持在画面内'
+  return ''
+}
+
+export function handsUp(body: Body | null): boolean {
+  if (!body || guidance(body)) return false
+  const [hip, neck] = torso(body)
+  const threshold = neck.y - dist(hip, neck) * 0.52
+  return body.leftArm[2].y < threshold && body.rightArm[2].y < threshold
+}
+
+function directions(limb: Limb) {
+  return [angle(limb[0], limb[1]), angle(limb[1], limb[2])]
+}
+
+function limbScore(user: Limb, goal: Limb, leg: boolean, size: number) {
+  if (!visible(user) || dist(user[0], user[1]) < size * 0.1 || dist(user[1], user[2]) < size * 0.1)
+    return 0
+  const [u, v] = directions(user)
+  const [a, b] = directions(goal)
+  const error = gap(u, a) * 0.45 + gap(v, b) * 0.4 + gap(u - v, a - b) * 0.15
+  const tolerance = leg ? 0.58 : 0.91
+  return 1 - clamp((error - 0.16) / tolerance)
+}
+
+export function compare(user: Body, goal: Body) {
+  const [hip, neck] = torso(user)
+  const size = dist(hip, neck)
+  const scores = parts.map((part, i) => limbScore(user[part], goal[part], i > 1, size))
+  const lean = gap(angle(hip, neck), angle(...torso(goal)))
+  scores.push(1 - clamp((lean - 0.085) / 0.45))
+  return scores
+}
+
+function movement(previous: Body, user: Body, from: Body, to: Body) {
+  let progress = 0
+  let expected = 0
+  for (const part of parts) {
+    if (!visible(previous[part]) || !visible(user[part])) continue
+    const before = directions(previous[part])
+    const after = directions(user[part])
+    const start = directions(from[part])
+    const goal = directions(to[part])
+    for (const [i, angle] of goal.entries()) {
+      const change = gap(start[i], angle)
+      const closer = gap(before[i], angle) - gap(after[i], angle)
+      expected += change
+      progress += clamp(closer - 0.12, 0, change)
+    }
+  }
+  return clamp(progress / Math.max(0.4, expected * 0.35))
+}
+
+export type Hit = {
+  index: number
+  score: number
+  grade: string
+  parts: number[]
+  delta: number
+  rhythm: number
+  motion: number
+  hint: string
+}
+
+const grade = (value: number) =>
+  value >= 90 ? 'PERFECT' : value >= 74 ? 'GREAT' : value >= 52 ? 'GOOD' : 'MISS'
+
+export class Judge {
+  readonly cues: Cue[]
+  readonly hits: Hit[] = []
+  private best: Hit | null = null
+  private previous: Body | null = null
+  private bestBody: Body | null = null
+  private sum = 0
+  combo = 0
+  longest = 0
+
+  constructor(cues: Cue[]) {
+    this.cues = cues
+  }
+
+  get score() {
+    return Math.round((this.sum * 100) / this.cues.length)
+  }
+
+  sample(time: number, body: Body | null) {
+    this.advance(time)
+    const index = this.hits.length
+    const cue = this.cues[index]
+    if (!body || !cue) return
+    const delta = time - cue.time
+    if (Math.abs(delta) > windowSec) return
+    const values = compare(body, cue.pose)
+    const shape = values.reduce((total, v, i) => total + v * weights[i], 0)
+    const rhythm = 1 - 0.45 * clamp((Math.abs(delta - 0.04) - 0.085) / 0.215)
+    const last = this.cues[index - 1]
+    let motion = 1
+    if (this.previous && last && last.step !== cue.step) {
+      motion = movement(this.previous, body, last.pose, cue.pose)
+    }
+    const score = Math.round(shape * rhythm * motion)
+    if (this.best && score < this.best.score) return
+    if (this.best?.score === score && Math.abs(delta) >= Math.abs(this.best.delta)) return
+    const weakest = values.indexOf(Math.min(...values))
+    let hint = guidance(body)
+    if (!hint && score < 90) {
+      if (motion < 0.65) hint = '换个动作，跟上节奏'
+      else if (rhythm < 0.8) hint = delta > 0 ? '再早一点' : '再慢一点'
+      else hint = '注意' + labels[weakest]
+    }
+    this.bestBody = body
+    this.best = { index, score, grade: grade(score), parts: values, delta, rhythm, motion, hint }
+  }
+
+  advance(time: number) {
+    while (this.hits.length < this.cues.length) {
+      const index = this.hits.length
+      if (this.cues[index].time + windowSec >= time) return
+      const hit = this.best ?? {
+        index,
+        score: 0,
+        grade: 'MISS',
+        parts: [0, 0, 0, 0, 0],
+        delta: 0,
+        rhythm: 0,
+        motion: 0,
+        hint: '没有捕捉到动作',
+      }
+      this.hits.push(hit)
+      this.sum += hit.score
+      this.combo = hit.score >= 52 ? this.combo + 1 : 0
+      this.longest = Math.max(this.longest, this.combo)
+      this.previous = this.bestBody
+      this.bestBody = null
+      this.best = null
+    }
+  }
+}

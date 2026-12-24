@@ -1,0 +1,12 @@
+.studio
+.vercel
+node_modules
+dist
+tests
+test-results
+playwright-report
+scripts/*.py
+public/vision
+
+.env*
+playwright.config.ts

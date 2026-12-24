@@ -1,0 +1,83 @@
+import type { Capture } from './camera'
+
+type Side = 'offer' | 'answer'
+
+export function connect(
+  room: string,
+  role: Side,
+  onStatus: (message: string) => void,
+  receive?: Capture,
+  control?: (action: string) => void,
+) {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
+  const controller = new AbortController()
+  const { signal } = controller
+  const channel = pc.createDataChannel('dance', { negotiated: true, id: 0 })
+  let rtt = 0
+  let ping = 0
+  const timeout = window.setTimeout(() => close('配对已超时，请重新扫码'), 110_000)
+
+  function close(message = '') {
+    if (signal.aborted) return
+    controller.abort()
+    clearInterval(ping)
+    clearTimeout(timeout)
+    channel.close()
+    pc.close()
+    if (message) onStatus(message)
+  }
+
+  function send(data: object) {
+    if (channel.readyState === 'open' && channel.bufferedAmount < 32000) {
+      channel.send(JSON.stringify(data))
+    }
+  }
+
+  channel.onopen = () => {
+    clearTimeout(timeout)
+    onStatus('')
+    if (receive) ping = window.setInterval(() => send({ ping: performance.now() }), 2000)
+  }
+  channel.onmessage = ({ data }) => {
+    const msg = JSON.parse(data)
+    if (msg.ping) send({ pong: msg.ping })
+    if (msg.pong) rtt = performance.now() - msg.pong
+    if (msg.frame) receive?.(msg.frame, msg.latency + rtt / 2)
+    if (msg.action) control?.(msg.action)
+  }
+  channel.onclose = () => close('连接已断开，请重新扫码')
+  pc.onconnectionstatechange = () => {
+    if (['disconnected', 'failed'].includes(pc.connectionState)) close('网络中断，请重新扫码')
+  }
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+  async function signalData(type: Side, sdp?: string) {
+    const response = await fetch('/api/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room, type, sdp }),
+      signal,
+    })
+    if (!response.ok) throw new Error('Cannot pair')
+    return response.json()
+  }
+
+  async function read(type: Side) {
+    while (!signal.aborted) {
+      const sdp = await signalData(type)
+      if (sdp) return pc.setRemoteDescription({ type, sdp })
+      await wait(1350)
+    }
+  }
+
+  async function pair() {
+    if (role === 'answer') await read('offer')
+    await pc.setLocalDescription()
+    for (let i = 0; pc.iceGatheringState !== 'complete' && i < 30; i++) await wait(100)
+    await signalData(role, pc.localDescription!.sdp)
+    if (role === 'offer') await read('answer')
+  }
+
+  pair().catch(() => close('配对失败，请确认在同一 Wi-Fi 下重试'))
+  return { send, close }
+}

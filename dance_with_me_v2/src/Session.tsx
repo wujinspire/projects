@@ -1,0 +1,398 @@
+import {
+  ArrowLeft,
+  Camera,
+  ChevronRight,
+  CirclePlay,
+  MonitorSmartphone,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { chart, danceAt } from './dance'
+import type { Track } from './dance'
+import { best, clock, music, songs, stage } from './catalog'
+import { empty, guidance, handsUp, Judge } from './score'
+import type { Frame } from './score'
+import { Review } from './Review'
+import { IconPose, Parts, Stage } from './Stage'
+import { Code, Signal, useCamera, usePair, useStayAwake } from './vision'
+
+type Mode = 'choose' | 'local' | 'phone' | 'practice' | 'demo'
+type State = 'setup' | 'playing' | 'paused' | 'result'
+type Props = {
+  initial: 'choose' | 'phone'
+  track: Track
+  select: (track: Track) => void
+  exit: () => void
+}
+
+export function Session({ initial, track, select, exit }: Props) {
+  const [mode, change] = useState<Mode>(initial)
+  const [state, setState] = useState<State>('setup')
+  const [frame, setFrame] = useState(empty)
+  const [time, setTime] = useState(0)
+  const [error, setError] = useState('')
+  const [record, setRecord] = useState(false)
+  const cues = useMemo(() => chart(track), [track])
+  const [judge, reset] = useState(() => new Judge(cues))
+  const audio = useRef<HTMLAudioElement>(null)
+  const last = useRef(0)
+  const raisedAt = useRef(0)
+  const [holding, setHolding] = useState(0)
+  useStayAwake()
+  const practice = mode === 'practice'
+  const demo = mode === 'demo'
+  const remote = mode === 'phone'
+  const nextTrack = songs[(songs.indexOf(track) + 1) % songs.length]
+
+  function capture(frame: Frame, latency: number) {
+    const now = performance.now()
+    if (state === 'result') return
+    if (state === 'setup' && handsUp(frame.body)) {
+      if (!raisedAt.current || now - last.current > 400) raisedAt.current = now
+      const held = now - raisedAt.current
+      setHolding(held)
+      if (held >= 1000) {
+        raisedAt.current = 0
+        setHolding(0)
+        start(mode)
+      }
+    } else if (raisedAt.current) {
+      raisedAt.current = 0
+      setHolding(0)
+    }
+    last.current = now
+    setFrame(frame)
+    if (state === 'playing' && latency < 500) {
+      judge.sample(audio.current!.currentTime - latency / 1000, frame.body)
+    }
+  }
+  const cam = useCamera(mode === 'local' && state !== 'result', capture)
+  const phone = usePair(remote, capture, (action) => {
+    if (action === 'pause' && state === 'playing') pause()
+    if (action === 'resume' && state === 'paused') start(mode, true)
+    if (action === 'next' && state === 'result') prepare(nextTrack)
+  })
+  const status = remote ? phone.status : cam.status
+  const ready = !status && Boolean(frame.body)
+
+  function prepare(song: Track) {
+    select(song)
+    setFrame(empty)
+    setState('setup')
+    setError('')
+    if (remote) {
+      if (phone.status) phone.refresh()
+      else phone.peer.current?.send({ action: 'setup' })
+    }
+  }
+
+  function start(next: Mode, resume = false) {
+    const player = audio.current!
+    player.volume = track.volume
+    last.current = performance.now()
+    if (!resume) {
+      player.currentTime = 0
+      reset(new Judge(cues))
+      setTime(0)
+      setRecord(false)
+    }
+    setError('')
+    change(next)
+    setState('playing')
+    phone.peer.current?.send({ action: 'playing' })
+    player.play().catch((e) => {
+      if (e.name === 'AbortError') return
+      phone.peer.current?.send({ action: 'paused' })
+      setError(
+        e.name === 'NotAllowedError'
+          ? '浏览器需要一次点击才能播放音乐，请点「继续」。'
+          : '音乐未能播放，请检查网络后重试。',
+      )
+      setState('paused')
+    })
+  }
+
+  function pause() {
+    audio.current?.pause()
+    phone.peer.current?.send({ action: 'paused' })
+    setState('paused')
+  }
+
+  function back() {
+    if (state === 'setup' && mode !== 'choose') {
+      change('choose')
+      setFrame(empty)
+      setError('')
+    } else exit()
+  }
+
+  function finish() {
+    judge.advance(Infinity)
+    phone.peer.current?.send({ action: 'done' })
+    if (!demo && !practice && judge.score > best(track)) {
+      localStorage.setItem('best-' + track.id, String(judge.score))
+      setRecord(true)
+    }
+    setState('result')
+  }
+
+  useEffect(() => {
+    if (state !== 'playing') return
+    const player = audio.current!
+    let handle = 0
+    let prior = -1
+    function update() {
+      handle = requestAnimationFrame(update)
+      const t = player.currentTime
+      if (t - prior < 0.025) return
+      prior = t
+      setTime(t)
+      if (demo) {
+        const beat = ((t - 0.09 - track.offset) * track.bpm) / 60
+        const index = cues.findIndex((c) => c.beat > beat)
+        judge.sample(t, danceAt(cues, index < 0 ? cues.length : index, beat))
+      } else if (!practice) {
+        judge.advance(t - 0.26)
+        if (performance.now() - last.current > 1100) setFrame(empty)
+        if (performance.now() - last.current > 3500) {
+          setError('摄像头信号中断，请检查摄像头或手机画面。')
+          pause()
+        }
+      }
+    }
+    update()
+    return () => cancelAnimationFrame(handle)
+  }, [state, track, cues, judge, demo, practice])
+
+  useEffect(() => {
+    if (!practice && !demo && status && state === 'playing') pause()
+    const key = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') state === 'playing' ? pause() : back()
+      if (e.code !== 'Space' || e.repeat || e.target instanceof HTMLButtonElement) return
+      if (state === 'playing') pause()
+      else if (state === 'paused' && (demo || practice || !status)) start(mode, true)
+    }
+    const hide = () => {
+      if (document.hidden && state === 'playing') pause()
+    }
+    window.addEventListener('keydown', key)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.removeEventListener('keydown', key)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [state, mode, status, track])
+
+  return (
+    <main
+      className={'game center ' + state}
+      style={{ backgroundImage: 'url(' + stage(track) + ')' }}
+    >
+      <audio ref={audio} preload="auto" src={music(track)} onEnded={finish} />
+      <video muted autoPlay playsInline ref={cam.video} className="capture" aria-hidden="true" />
+      {state === 'setup' && (
+        <section className="sheet setup-panel">
+          <button className="circle close" onClick={back} aria-label="返回">
+            {mode === 'choose' ? <X /> : <ArrowLeft />}
+          </button>
+          <div className="kicker">
+            <Sparkles />
+            {track.genre} · {clock(track.duration)}
+          </div>
+          <h2>{track.title}</h2>
+          {mode === 'choose' ? (
+            <>
+              <p>跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。</p>
+              <button className="option" onClick={() => change('local')}>
+                <Camera />
+                <span>
+                  本机摄像头<small>全身入镜，实时评分</small>
+                </span>
+                <ChevronRight />
+              </button>
+              <button className="option" onClick={() => change('phone')}>
+                <MonitorSmartphone />
+                <span>
+                  手机配对<small>大屏播放，手机识别动作</small>
+                </span>
+                <ChevronRight />
+              </button>
+              <div className="twins">
+                <button className="secondary" onClick={() => start('practice')}>
+                  <Play />
+                  自由练习
+                </button>
+                <button className="secondary" onClick={() => start('demo')}>
+                  <CirclePlay />
+                  模拟跟跳
+                </button>
+              </div>
+              <p className="note">练习和模拟无需摄像头，不记录成绩。</p>
+            </>
+          ) : (
+            <>
+              {remote && status && (
+                <>
+                  <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。</p>
+                  <Code room={phone.room} />
+                </>
+              )}
+              {!status && (
+                <>
+                  <div className="tutorial">
+                    <div>
+                      <IconPose cue={cues[0]} active />
+                    </div>
+                    <span>
+                      第一个动作 · {cues[0].name}
+                      <small>圆环收拢时摆到位。手臂 60% · 双腿 30% · 躯干 10%</small>
+                    </span>
+                  </div>
+                  <Signal frame={frame} />
+                </>
+              )}
+              <p className="feedback">
+                {status ||
+                  guidance(frame.body) ||
+                  (holding
+                    ? '保持举手 · ' + Math.floor(holding / 10) + '%'
+                    : '双手举过头顶 1 秒，自动开跳')}
+              </p>
+              {status ? (
+                <button className="secondary" onClick={remote ? phone.refresh : cam.retry}>
+                  <RefreshCw />
+                  {remote ? '刷新二维码' : '重新连接'}
+                </button>
+              ) : (
+                <button className="primary" disabled={!ready} onClick={() => start(mode)}>
+                  <Play fill="currentColor" />
+                  开始跟跳
+                </button>
+              )}
+              <p className="note">
+                <ShieldCheck />
+                视频不上传，人脸只提示朝向。
+              </p>
+              <button className="text" onClick={() => start('practice')}>
+                先自由练习
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {state === 'playing' && (
+        <Stage {...{ track, judge, time, frame, practice, demo, pause }} audio={audio.current!} />
+      )}
+      {state === 'paused' && (
+        <section className="sheet">
+          <div className="kicker">
+            {clock(time)} / {clock(track.duration)}
+          </div>
+          <h2>已暂停</h2>
+          {error && <p role="alert">{error}</p>}
+          {!practice && !demo && status ? (
+            <>
+              <p>{status}</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  setState('setup')
+                  setFrame(empty)
+                  if (remote) phone.refresh()
+                  else cam.retry()
+                }}
+              >
+                重新连接
+              </button>
+            </>
+          ) : (
+            <div className="twins">
+              <button className="primary" onClick={() => start(mode, true)}>
+                <Play />
+                继续
+              </button>
+              <button className="secondary" onClick={() => start(mode)}>
+                <RotateCcw />
+                重来
+              </button>
+            </div>
+          )}
+          <button className="text" onClick={exit}>
+            返回曲库
+          </button>
+        </section>
+      )}
+      {state === 'result' && (
+        <section className="sheet results">
+          <div className="kicker">
+            <Trophy />
+            {demo
+              ? '模拟成绩 · 不记纪录'
+              : practice
+                ? '练习完成'
+                : record
+                  ? '新的个人最佳！'
+                  : '本次成绩'}
+          </div>
+          <h2>{track.title}</h2>
+          {!practice && (
+            <>
+              <div className="final-score">
+                {judge.score}
+                <small> / 10,000</small>
+              </div>
+              <div className="summary">
+                <span>
+                  完美动作{' '}
+                  <b>
+                    {judge.hits.filter((hit) => hit.grade === 'PERFECT').length}/{cues.length}
+                  </b>
+                </span>
+                <span>
+                  最长连击 <b>{judge.longest}</b>
+                </span>
+              </div>
+              <p className="note">动作匹配度 · 节拍与动作变化另计</p>
+              <Parts
+                values={Array.from(
+                  { length: 5 },
+                  (_, i) =>
+                    judge.hits.reduce((total, hit) => total + hit.parts[i], 0) / cues.length,
+                )}
+              />
+            </>
+          )}
+          <div className="twins">
+            <button
+              className="primary"
+              onClick={() => {
+                if (demo || practice) start(mode)
+                else prepare(track)
+              }}
+            >
+              <RotateCcw />
+              再跳一次
+            </button>
+            <button className="secondary" onClick={exit}>
+              返回曲库
+            </button>
+          </div>
+          <div className="after-song">
+            {!practice && <Review judge={judge} />}
+            <button className="text" onClick={() => prepare(nextTrack)}>
+              下一首 · {nextTrack.title} <ChevronRight />
+            </button>
+          </div>
+        </section>
+      )}
+    </main>
+  )
+}

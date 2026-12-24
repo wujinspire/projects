@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { chart, danceAt, target } from '../src/dance'
+import type { Body, Point, Pose } from '../src/dance'
+import { compare, handsUp, Judge, parts, readBody } from '../src/score'
+import songs from '../src/tracks.json'
+
+const cues = chart(songs[0])
+function simulate(bodyAt: (index: number) => Body | null, delay = 0) {
+  const judge = new Judge(cues)
+  for (const [i, cue] of cues.entries()) judge.sample(cue.time + delay, bodyAt(i))
+  judge.advance(90)
+  return judge
+}
+
+test('Playback and score use the same poses at all hits', () => {
+  for (const track of songs) {
+    const dance = chart(track)
+    assert.ok(dance.length > 20)
+    assert.ok(dance.at(-1)!.time > track.duration - 6)
+    for (const [i, cue] of dance.entries()) {
+      const drawn = danceAt(dance, i + 1, cue.beat)
+      assert.deepEqual(compare(drawn, cue.pose), [1, 1, 1, 1, 1])
+      assert.notEqual(dance[i - 1]?.step, cue.step)
+      assert.ok(!i || cue.time - dance[i - 1].time > 0.69)
+    }
+  }
+})
+
+function camera(pose: Pose, jitter = 0) {
+  const points = Array.from({ length: 33 }, () => ({ x: 0, y: 0 }))
+  for (const [i, part] of parts.entries()) {
+    pose[part].forEach(({ x, y }: Point, j: number) => {
+      const noise = jitter * Math.sin(j * 15 + i + y)
+      points[[11, 12, 23, 24][i] + j * 2] = {
+        x: 0.5 - ((x + noise) * 0.88) / 1280,
+        y: ((y + noise) * 0.88) / 720 + 0.91,
+      }
+    })
+  }
+  return readBody(points, 1280, 720)!
+}
+
+test('Mirroring, aspect ratio and distance do not affect matching', () => {
+  const exact = simulate((i) => camera(cues[i].pose))
+  assert.equal(exact.score, 10000)
+  assert.equal(exact.longest, cues.length)
+  assert.ok(simulate((i) => camera(cues[i].pose, 10), 0.13).score > 8700)
+  assert.ok(simulate((i) => camera(cues[i].pose), 0.28).score < 7500)
+  assert.equal(simulate((i) => camera(cues[i].pose), 0.5).score, 0)
+  assert.ok(compare(target('Lsky'), target('Rsky'))[0] < 0.1)
+})
+
+test('A still image, missing frames or hidden limbs do not earn full points', () => {
+  assert.ok(simulate(() => target('open')).score < 200)
+  assert.equal(simulate(() => null).score, 0)
+  const partial = simulate((i) => {
+    const body = structuredClone(cues[i].pose)
+    body.leftArm[2].v = 0
+    body.leftLeg[2].v = 0
+    return body
+  })
+  assert.ok(partial.score <= 5500)
+})
+
+test('A noisy 20 Hz continuous performance beats an off-beat one', () => {
+  function perform(delay: number) {
+    const judge = new Judge(cues)
+    for (let i = 0; i < 1800; i++) {
+      const t = i / 20
+      const beat = ((t - delay - songs[0].offset) * songs[0].bpm) / 60
+      const index = cues.filter((c) => c.beat <= beat).length
+      judge.sample(t, camera(danceAt(cues, index, beat), 6))
+    }
+    return judge.score
+  }
+  const match = perform(0.08)
+  const late = perform(0.52)
+  console.log({ match, late, still: simulate(() => target('open')).score })
+  assert.ok(match > 9500)
+  assert.ok(late < match * 0.72)
+})
+
+test('Only visible hands held above the shoulders can trigger a start', () => {
+  assert.equal(handsUp(null), false)
+  assert.equal(handsUp(target('open')), false)
+  assert.equal(handsUp(target('Ldisco')), false)
+  assert.equal(handsUp(target('star')), true)
+  const cropped = target('up')
+  cropped.leftLeg[2].v = 0.1
+  assert.equal(handsUp(cropped), false)
+})
+
+test('Small landmark jitter while holding still does not count as a dance move', () => {
+  const judge = new Judge(cues)
+  for (let i = 0; i < 1800; i++) {
+    const body = target('open')
+    for (const [k, part] of parts.entries()) {
+      for (const [m, point] of body[part].entries()) {
+        point.x += 6 * Math.sin(i * 0.62 + m * 3.13 + k)
+        point.y += 6 * Math.sin(i * 0.784 - m * 1.8 + k * 3.3)
+      }
+    }
+    judge.sample(i / 20, body)
+  }
+  assert.ok(judge.score < 700)
+  assert.equal(judge.longest, 1)
+})

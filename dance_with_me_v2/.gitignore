@@ -1,0 +1,12 @@
+!package.json
+!package-lock.json
+!tsconfig.json
+!vercel.json
+!src/tracks.json
+!public/*.svg
+.studio/
+test-results/
+playwright-report/
+public/vision/
+.vercel
+.env*.local
