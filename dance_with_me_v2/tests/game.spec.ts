@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -89,6 +91,44 @@ test('Denying camera access still allows unscored practice', async ({ page, cont
   await expect(page.locator('.final-score')).toHaveCount(0)
 })
 
+test('A face alone shows a mirror and permits starting before stepping back', async ({ page }) => {
+  await page.setViewportSize({ width: 774, height: 686 })
+  const photo = readFileSync('.studio/pose.jpg').toString('base64')
+  await page.evaluate(async (src) => {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 640
+    const context = canvas.getContext('2d')!
+    navigator.mediaDevices.getUserMedia = async () => {
+      function draw() {
+        if (document.querySelector('.playing')) context.drawImage(image, 0, 0, 960, 640)
+        else context.drawImage(image, 382, 183, 240, 160, 0, 0, 960, 640)
+        requestAnimationFrame(draw)
+      }
+      draw()
+      return canvas.captureStream(20)
+    }
+  }, 'data:image/jpeg;base64,' + photo)
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('退后，让肩膀和腰入镜')).toBeVisible()
+  const mirror = page.getByLabel('镜像预览')
+  await expect(mirror).toBeVisible()
+  await expect(mirror).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
+  expect(await mirror.evaluate((v) => v.clientWidth)).toBeGreaterThan(300)
+  const feedback = page.getByRole('status')
+  expect(
+    await feedback.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
+  ).toBeGreaterThanOrEqual(26)
+  await button(page, '开始跟跳').click()
+  await expect(page.getByLabel('领舞')).toBeVisible()
+  await expect(mirror).toHaveCSS('opacity', '0')
+  await expectScore(page)
+})
+
 test('A real pose and face pass through MediaPipe, then capture stops', async ({
   page,
   context,
@@ -125,7 +165,10 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await phone.goto('/')
   await expect(button(phone, '开始跳舞')).toBeVisible()
   await phone.goto((await qr.getAttribute('href'))!)
+  await expect(page.getByText('请在手机上开启摄像头')).toBeVisible()
+  await expect(button(page, '开始跟跳')).toBeDisabled()
   await button(phone, '开启摄像头').click()
+  await expect(phone.getByLabel('镜像预览')).toBeVisible()
   await startCamera(page)
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
   await expectScore(page)

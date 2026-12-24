@@ -92,11 +92,11 @@ export function Signal({ frame }: { frame: Frame }) {
     <div className="signals">
       <span className={frame.body ? 'ok' : ''}>
         <Camera />
-        {frame.body ? '人体已识别' : '等待入镜'}
+        {frame.body ? '人体已识别' : '等待身体入镜'}
       </span>
       <span className={frame.face ? 'ok' : ''}>
         <ScanFace />
-        {frame.face ? (frame.facing ? '正面入镜' : '已检测到人脸') : '未检测到人脸'}
+        {frame.face ? (frame.facing ? '人脸正面入镜' : '已检测到人脸') : '未检测到人脸'}
       </span>
     </div>
   )
@@ -149,7 +149,9 @@ export function Phone({ room }: { room: string }) {
           playsInline
           ref={cam.video}
           hidden={!enabled || !!connection || done}
-          className={playing ? 'capture' : ''}
+          className={playing ? 'capture' : 'mirror'}
+          aria-label="镜像预览"
+          aria-hidden={playing}
         />
         {done && !connection && (
           <>
@@ -162,9 +164,9 @@ export function Phone({ room }: { room: string }) {
         {enabled && !connection && !done && (
           <>
             <Signal frame={frame} />
-            <p>
+            <p className="feedback">
               {cam.status ||
-                guidance(frame.body) ||
+                guidance(frame.body, frame.face) ||
                 (action === 'setup'
                   ? '请看大屏，双手直举 1 秒开始。'
                   : playing

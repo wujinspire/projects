@@ -33,8 +33,8 @@ export function visible(limb: Limb) {
   return limb.every((p) => p.v >= 0.5 && Number.isFinite(p.x) && Number.isFinite(p.y))
 }
 
-export function guidance(body: Body | null) {
-  if (!body) return '面向镜头，向后站一点'
+export function guidance(body: Body | null, face = false) {
+  if (!body) return face ? '退后，让肩膀和腰入镜' : '请站到镜头前，让全身入镜'
   if (!visible(body.leftLeg) || !visible(body.rightLeg)) return '退后一点，让双脚入镜'
   if (!visible(body.leftArm) || !visible(body.rightArm)) return '双手保持在画面内'
   return ''

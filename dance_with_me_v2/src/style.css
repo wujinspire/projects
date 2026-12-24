@@ -592,16 +592,46 @@ dialog p {
   font-weight: 600;
   text-align: left;
   gap: 16px;
-}
-.tutorial div {
-  width: 78px;
-  flex-shrink: 0;
-  background: var(--lime);
-  border-radius: 18px;
+  justify-content: center;
+  font-size: clamp(19px, 1.7vw, 30px);
+  margin: 0 auto 24px;
 }
 .tutorial canvas {
+  width: clamp(60px, 5.4vw, 92px);
+  flex-shrink: 0;
+  background: var(--lime);
+  border-radius: 16px;
+}
+.tutorial small {
+  font-size: clamp(15px, 1.25vw, 22px);
+  color: #d3d0e4;
+}
+.camera-root {
+  display: contents;
+}
+.mirror-layout {
+  width: min(100%, 1640px);
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.5fr) minmax(314px, 1fr);
+  gap: clamp(20px, 3vw, 60px);
+  padding: clamp(18px, 2vw, 36px);
+}
+.mirror {
   width: 100%;
-  display: block;
+  max-height: 80dvh;
+  object-fit: contain;
+  transform: scaleX(-1);
+  background: #0e0b21;
+  border-radius: 16px;
+}
+.calibration.sheet {
+  width: min(100%, 580px);
+}
+.calibration .primary {
+  --size: clamp(54px, 4.8vw, 80px);
+  font-size: clamp(21px, 1.8vw, 32px);
+  min-width: 70%;
 }
 .capture {
   position: absolute;
@@ -619,8 +649,8 @@ dialog p {
 }
 .signals {
   justify-content: center;
-  gap: 20px;
-  font-size: 14px;
+  gap: clamp(12px, 1.4vw, 24px);
+  font-size: clamp(15px, 1.25vw, 21px);
   margin: 22px 0 10px;
   color: var(--muted);
 }
@@ -636,12 +666,8 @@ dialog p {
 .fair {
   color: var(--fair);
 }
-.phone video {
+.phone .mirror {
   max-height: 40vh;
-  width: 100%;
-  object-fit: contain;
-  transform: scaleX(-1);
-  border-radius: 12px;
 }
 .phone {
   background: radial-gradient(ellipse at top, #403469, #110d21);
@@ -651,13 +677,19 @@ dialog p {
   margin-inline: auto;
 }
 .sheet .feedback {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: clamp(27px, 2.6vw, 46px);
+  font-weight: 800;
+  text-wrap: balance;
+  line-height: 1.28;
   color: #fff;
   margin-bottom: 22px;
 }
+.phone .feedback {
+  font-size: clamp(22px, 5vw, 28px);
+}
 .setup-panel .text {
-  margin: 8px auto -14px;
+  display: flex;
+  margin: 6px auto -8px;
 }
 .game {
   background-size: cover;
@@ -910,7 +942,7 @@ dialog p {
   position: absolute;
   bottom: 6%;
   text-align: center;
-  font-size: clamp(18px, 1.6vw, 28px);
+  font-size: clamp(22px, 2vw, 36px);
   color: var(--lime);
   animation: pop 0.2s both;
 }
@@ -1565,5 +1597,64 @@ dialog p {
   }
   .qr {
     max-width: 180px;
+  }
+}
+
+@media (max-width: 560px), (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  .mirror-layout {
+    width: min(100%, 700px);
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 12px;
+  }
+  .mirror-layout .mirror {
+    max-height: 42dvh;
+  }
+  .mirror-layout .close {
+    background: #17132de6;
+    right: 20px;
+    top: 20px;
+  }
+  .mirror-layout .kicker {
+    display: none;
+  }
+  .mirror-layout h2 {
+    margin: 0;
+    font-size: 22px;
+  }
+  .mirror-layout .feedback {
+    font-size: clamp(23px, 6vw, 32px);
+    margin: 12px 0 16px;
+  }
+  .signals {
+    margin: 12px 0;
+    font-size: clamp(13px, 3.6vw, 18px);
+  }
+  .tutorial {
+    margin-bottom: 16px;
+  }
+}
+
+@media (max-height: 700px) {
+  .mirror-layout .kicker,
+  .mirror-layout .note {
+    display: none;
+  }
+  .mirror-layout h2 {
+    margin: 0;
+    font-size: 21px;
+  }
+  .mirror-layout .signals,
+  .mirror-layout .feedback {
+    margin: 10px 0;
+  }
+  .mirror-layout .tutorial {
+    margin-bottom: 12px;
+  }
+  .mirror-layout .primary {
+    --size: 48px;
+  }
+  .mirror-layout .text {
+    margin-top: 2px;
   }
 }

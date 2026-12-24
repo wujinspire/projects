@@ -109,7 +109,7 @@ export function Stage({ track, judge, time, frame, practice, demo, pause, audio 
   const hit = judge.hits.at(-1)
   const focus = hit && time - judge.cues[hit.index].time < 1.4
   const remaining = target ? clamp((target.time - time) / (period * 2)) : 0
-  const hint = guidance(frame.body)
+  const hint = guidance(frame.body, frame.face)
   return (
     <>
       <Dancer {...{ track, judge, audio }} />

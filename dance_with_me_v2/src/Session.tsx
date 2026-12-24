@@ -35,7 +35,9 @@ type Props = {
 export function Session({ initial, track, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
   const [state, setState] = useState<State>('setup')
-  const [frame, setFrame] = useState(empty)
+  const [reading, setFrame] = useState<Frame | null>(null)
+  const [streaming, setStreaming] = useState(false)
+  const frame = reading ?? empty
   const [time, setTime] = useState(0)
   const [error, setError] = useState('')
   const [record, setRecord] = useState(false)
@@ -80,11 +82,13 @@ export function Session({ initial, track, select, exit }: Props) {
     if (action === 'next' && state === 'result') prepare(nextTrack)
   })
   const status = remote ? phone.status : cam.status
-  const ready = !status && Boolean(frame.body)
+  const preview = mode === 'local' && state === 'setup' && streaming
+  const ready = !status && reading !== null
+  const hint = guidance(frame.body, frame.face)
 
   function prepare(song: Track) {
     select(song)
-    setFrame(empty)
+    setFrame(null)
     setState('setup')
     setError('')
     if (remote) {
@@ -128,7 +132,7 @@ export function Session({ initial, track, select, exit }: Props) {
   function back() {
     if (state === 'setup' && mode !== 'choose') {
       change('choose')
-      setFrame(empty)
+      setFrame(null)
       setError('')
     } else exit()
   }
@@ -160,7 +164,7 @@ export function Session({ initial, track, select, exit }: Props) {
         judge.sample(t, danceAt(cues, index < 0 ? cues.length : index, beat))
       } else if (!practice) {
         judge.advance(t - 0.26)
-        if (performance.now() - last.current > 1100) setFrame(empty)
+        if (performance.now() - last.current > 1100) setFrame(null)
         if (performance.now() - last.current > 3500) {
           setError('摄像头信号中断，请检查摄像头或手机画面。')
           pause()
@@ -197,97 +201,110 @@ export function Session({ initial, track, select, exit }: Props) {
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
       <audio ref={audio} preload="auto" src={music(track)} onEnded={finish} />
-      <video muted autoPlay playsInline ref={cam.video} className="capture" aria-hidden="true" />
-      {state === 'setup' && (
-        <section className="sheet setup-panel">
-          <button className="circle close" onClick={back} aria-label="返回">
-            {mode === 'choose' ? <X /> : <ArrowLeft />}
-          </button>
-          <div className="kicker">
-            <Sparkles />
-            {track.genre} · {clock(track.duration)}
-          </div>
-          <h2>{track.title}</h2>
-          {mode === 'choose' ? (
-            <>
-              <p>跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。</p>
-              <button className="option" onClick={() => change('local')}>
-                <Camera />
-                <span>
-                  本机摄像头<small>全身入镜，实时评分</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <button className="option" onClick={() => change('phone')}>
-                <MonitorSmartphone />
-                <span>
-                  手机配对<small>大屏播放，手机识别动作</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <div className="twins">
-                <button className="secondary" onClick={() => start('practice')}>
-                  <Play />
-                  自由练习
+      <div className={preview ? 'sheet mirror-layout' : 'camera-root'}>
+        <video
+          muted
+          autoPlay
+          playsInline
+          ref={cam.video}
+          className={preview ? 'mirror' : 'capture'}
+          aria-label="镜像预览"
+          aria-hidden={!preview}
+          onPlaying={() => setStreaming(true)}
+          onEmptied={() => setStreaming(false)}
+        />
+        {state === 'setup' && (
+          <section
+            className={
+              'setup-panel' + (preview ? '' : ' sheet') + (mode === 'choose' ? '' : ' calibration')
+            }
+          >
+            <button className="circle close" onClick={back} aria-label="返回">
+              {mode === 'choose' ? <X /> : <ArrowLeft />}
+            </button>
+            <div className="kicker">
+              <Sparkles />
+              {track.genre} · {clock(track.duration)}
+            </div>
+            <h2>{track.title}</h2>
+            {mode === 'choose' ? (
+              <>
+                <p>跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。</p>
+                <button className="option" onClick={() => change('local')}>
+                  <Camera />
+                  <span>
+                    本机摄像头<small>全身入镜，实时评分</small>
+                  </span>
+                  <ChevronRight />
                 </button>
-                <button className="secondary" onClick={() => start('demo')}>
-                  <CirclePlay />
-                  模拟跟跳
+                <button className="option" onClick={() => change('phone')}>
+                  <MonitorSmartphone />
+                  <span>
+                    手机配对<small>大屏播放，手机识别动作</small>
+                  </span>
+                  <ChevronRight />
                 </button>
-              </div>
-              <p className="note">练习和模拟无需摄像头，不记录成绩。</p>
-            </>
-          ) : (
-            <>
-              {remote && status && (
-                <>
-                  <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。</p>
-                  <Code room={phone.room} />
-                </>
-              )}
-              {!status && (
-                <>
+                <div className="twins">
+                  <button className="secondary" onClick={() => start('practice')}>
+                    <Play />
+                    自由练习
+                  </button>
+                  <button className="secondary" onClick={() => start('demo')}>
+                    <CirclePlay />
+                    模拟跟跳
+                  </button>
+                </div>
+                <p className="note">练习和模拟无需摄像头，不记录成绩。</p>
+              </>
+            ) : (
+              <>
+                {remote && status && (
+                  <>
+                    <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。</p>
+                    <Code room={phone.room} />
+                  </>
+                )}
+                {ready && <Signal frame={frame} />}
+                <p className="feedback" role="status">
+                  {status ||
+                    (!reading && (remote ? '请在手机上开启摄像头' : '正在读取画面…')) ||
+                    hint ||
+                    (holding
+                      ? '保持举手 · ' + Math.floor(holding / 10) + '%'
+                      : '双手举高 1 秒，自动开跳')}
+                </p>
+                {ready && (
                   <div className="tutorial">
-                    <div>
-                      <IconPose cue={cues[0]} active />
-                    </div>
+                    <IconPose cue={cues[0]} active />
                     <span>
-                      第一个动作 · {cues[0].name}
-                      <small>圆环收拢时摆到位。手臂 60% · 双腿 30% · 躯干 10%</small>
+                      第一拍 · {cues[0].name}
+                      <small>{hint ? '可先开始，入镜后自动计分' : '圆环收拢时摆到位'}</small>
                     </span>
                   </div>
-                  <Signal frame={frame} />
-                </>
-              )}
-              <p className="feedback">
-                {status ||
-                  guidance(frame.body) ||
-                  (holding
-                    ? '保持举手 · ' + Math.floor(holding / 10) + '%'
-                    : '双手举过头顶 1 秒，自动开跳')}
-              </p>
-              {status ? (
-                <button className="secondary" onClick={remote ? phone.refresh : cam.retry}>
-                  <RefreshCw />
-                  {remote ? '刷新二维码' : '重新连接'}
+                )}
+                {status ? (
+                  <button className="secondary" onClick={remote ? phone.refresh : cam.retry}>
+                    <RefreshCw />
+                    {remote ? '刷新二维码' : '重新连接'}
+                  </button>
+                ) : (
+                  <button className="primary" disabled={!ready} onClick={() => start(mode)}>
+                    <Play fill="currentColor" />
+                    开始跟跳
+                  </button>
+                )}
+                <p className="note">
+                  <ShieldCheck />
+                  视频不上传，人脸只提示朝向。
+                </p>
+                <button className="text" onClick={() => start('practice')}>
+                  先自由练习
                 </button>
-              ) : (
-                <button className="primary" disabled={!ready} onClick={() => start(mode)}>
-                  <Play fill="currentColor" />
-                  开始跟跳
-                </button>
-              )}
-              <p className="note">
-                <ShieldCheck />
-                视频不上传，人脸只提示朝向。
-              </p>
-              <button className="text" onClick={() => start('practice')}>
-                先自由练习
-              </button>
-            </>
-          )}
-        </section>
-      )}
+              </>
+            )}
+          </section>
+        )}
+      </div>
       {state === 'playing' && (
         <Stage {...{ track, judge, time, frame, practice, demo, pause }} audio={audio.current!} />
       )}
@@ -305,7 +322,7 @@ export function Session({ initial, track, select, exit }: Props) {
                 className="primary"
                 onClick={() => {
                   setState('setup')
-                  setFrame(empty)
+                  setFrame(null)
                   if (remote) phone.refresh()
                   else cam.retry()
                 }}
