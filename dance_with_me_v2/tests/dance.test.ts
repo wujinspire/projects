@@ -28,6 +28,19 @@ test('Playback and score use the same poses at all hits', () => {
   }
 })
 
+test('A different move cannot earn a perfect rating for the requested pose', () => {
+  const moves = new Map(songs.flatMap(chart).map((cue) => [cue.step, cue]))
+  for (const goal of moves.values()) {
+    for (const actual of moves.values()) {
+      if (actual.step === goal.step) continue
+      const judge = new Judge([goal])
+      judge.sample(goal.time, actual.pose)
+      judge.advance(Infinity)
+      assert.notEqual(judge.hits[0].grade, 'PERFECT', actual.name + ' → ' + goal.name)
+    }
+  }
+})
+
 test('Every cue fits inside an eight-beat loop, including the last one', () => {
   for (const track of songs) {
     for (const cue of chart(track)) {
@@ -175,6 +188,7 @@ test('Only visible hands held above the shoulders can trigger a start', () => {
   assert.equal(handsUp(target('open')), false)
   assert.equal(handsUp(target('Ldisco')), false)
   assert.equal(handsUp(target('star')), true)
+  assert.equal(handsUp(target('raise')), true)
   const cropped = target('up')
   cropped.leftLeg[2].v = 0.1
   assert.equal(handsUp(cropped), false)

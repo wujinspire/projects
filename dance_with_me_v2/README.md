@@ -82,6 +82,7 @@ npm run dev
 npm run build
 npm test
 E2E_CATALOG=1 E2E_FULL=1 E2E_MOTION=1 npm run e2e
+E2E_MOTION=all npm run e2e -- --grep 'Vision scan'
 E2E_URL=https://dance-with-me-v2.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 ```
 
@@ -91,6 +92,8 @@ E2E_URL=https://dance-with-me-v2.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
   在独立浏览器上下文验证手机与大屏的通信。模拟测试无法替代真机或真人实测。
 - `E2E_CATALOG=1` 逐首解码封面并播放试听。`E2E_FULL=1` 原速播完整首模拟局。
   `E2E_MOTION=1` 在本地生成动画视频流，通过视觉模型测完整首歌，包含举手开场。
+  `E2E_MOTION=all` 在本地按每秒 12 帧逐曲检查领舞、视觉模型和评分器，输出漏判动作。
+  全库测试耗时较长。用 `--grep 'Vision scan 5 '` 可单独复测第 5 首。
 - 音乐分析可用 `~/lab/.venv/bin/python scripts/measure.py recording.wav:112`。
   输入为原始 WAV 和预估 BPM，依赖 NumPy、SciPy 和 SoundFile。
   [短句脚本](scripts/routines.py)提供第 2 到 50 首的编排，运行游戏直接读取舞谱。

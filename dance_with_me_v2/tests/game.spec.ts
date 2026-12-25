@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import songs from '../src/tracks.json' with { type: 'json' }
+
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true })
 const player = (page: Page) => page.locator('audio')
@@ -528,42 +530,22 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     page,
   }) => {
     test.setTimeout(150_000)
-    await page.evaluate(async () => {
-      const source = (file: string) => import('/src/' + file + '.ts')
-      const { coach } = await source('coach')
-      const { chart, danceAt, target } = await source('dance')
-      const { songs } = await source('catalog')
-      const track = songs[0]
-      const cues = chart(track)
-      const canvas = document.createElement('canvas')
-      canvas.width = 800
-      canvas.height = 720
-      const c = canvas.getContext('2d')!
+    await page.evaluate(async (track) => {
+      const source = '/tests/performer.ts'
+      const { performer } = await import(source)
+      const { canvas, draw } = performer(track)
       navigator.mediaDevices.getUserMedia = async () => {
         const start = performance.now()
-        function draw() {
+        function update() {
           const t = document.querySelector('audio')!.currentTime
-          const beat = ((t - 0.055 - track.offset) * track.bpm) / 60
-          const i = cues.findIndex((cue: { beat: number }) => cue.beat > beat)
-          const pose =
-            t > 0
-              ? danceAt(cues, i < 0 ? cues.length : i, beat)
-              : target(performance.now() - start > 3500 ? 'up' : 'open')
-          c.fillStyle = '#dfd3c4'
-          c.fillRect(0, 0, 800, 720)
-          c.fillStyle = '#ac9889'
-          c.fillRect(0, 590, 800, 130)
-          c.save()
-          c.translate(400, 620)
-          c.scale(-1, 1)
-          coach(c, pose, beat, 1)
-          c.restore()
-          requestAnimationFrame(draw)
+          const intro = performance.now() - start > 3500 ? 'raise' : 'open'
+          draw(t, t > 0 ? undefined : intro)
+          requestAnimationFrame(update)
         }
-        draw()
+        update()
         return canvas.captureStream(25)
       }
-    })
+    }, songs[0])
     await button(page, '开始跳舞').click()
     await button(page, /本机摄像头/).click()
     await expect(page.getByLabel('领舞')).toBeVisible(modelLoad)
@@ -572,4 +554,19 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     console.log('Synthetic camera', score)
     expect(parseInt(score, 10)).toBeGreaterThan(7000)
   })
+}
+
+if (process.env.E2E_MOTION === 'all' && !process.env.E2E_URL) {
+  for (const song of songs) {
+    test('Vision scan ' + song.id + ' ' + song.title, async ({ page }) => {
+      test.setTimeout(240_000)
+      const result = await page.evaluate(async (track) => {
+        const source = '/tests/performer.ts'
+        const { scan } = await import(source)
+        return scan(track)
+      }, song)
+      console.log(song.title, result.score, 'Missed', result.missed.join(', '))
+      expect(result.score).toBeGreaterThan(7000)
+    })
+  }
 }
