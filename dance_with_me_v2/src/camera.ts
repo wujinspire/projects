@@ -4,11 +4,11 @@ export type Capture = (frame: Frame, latency: number) => void
 
 export function camera(
   video: HTMLVideoElement,
-  status: (message: string) => void,
+  status: (message: string, retryable?: boolean) => void,
   capture?: Capture,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
-    status('请用新版浏览器，通过 HTTPS 或 localhost 打开')
+    status('请用新版浏览器，通过 HTTPS 或 localhost 打开', true)
     return () => {}
   }
   let stopped = false
@@ -17,8 +17,18 @@ export function camera(
   let raf = 0
   let busy = false
   let last = -1
+  let waiting = true
+  let timeout = 0
+  function watch(ms: number, message = '摄像头信号中断，请检查画面或重新连接') {
+    clearTimeout(timeout)
+    timeout = window.setTimeout(() => {
+      waiting = true
+      status(message, true)
+    }, ms)
+  }
   function stop() {
     stopped = true
+    clearTimeout(timeout)
     stream?.getTracks().forEach((t) => t.stop())
     if (video.srcObject === stream) video.srcObject = null
     worker?.terminate()
@@ -27,7 +37,7 @@ export function camera(
   function fail(message: string) {
     if (stopped) return
     stop()
-    status(message)
+    status(message, true)
   }
   function tick() {
     if (stopped) return
@@ -49,20 +59,30 @@ export function camera(
     if (stopped) return stop()
     stream.getVideoTracks()[0].onended = () => fail('摄像头已断开，请重新连接')
     video.srcObject = media
+    status('正在等待摄像头画面…')
+    watch(6000)
     await video.play()
+    clearTimeout(timeout)
     if (stopped) return
     if (!capture) return status('')
     status('正在加载动作识别…')
+    watch(20_000, '动作识别加载较慢，可继续等待或重试')
     worker = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
     worker.onerror = () => fail('视觉模型出错，请用新版浏览器重试')
     worker.onmessage = ({ data }) => {
       if (data === 'error') return fail('模型加载失败，请检查网络后重试')
       if (data === 'ready') {
-        status('')
+        status('正在识别动作…')
+        watch(6000)
         tick()
         return
       }
       busy = false
+      if (waiting) {
+        waiting = false
+        status('')
+      }
+      watch(1500)
       capture(data.frame, performance.now() - data.time)
     }
   }

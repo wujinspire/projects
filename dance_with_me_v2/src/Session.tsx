@@ -38,6 +38,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [state, setState] = useState<State>('setup')
   const [reading, setFrame] = useState<Frame | null>(null)
   const [showSelf, setShowSelf] = useState(true)
+  const [phoneHint, setPhoneHint] = useState('')
   const [displayDelay, setDisplayDelay] = useState(0)
   const frame = reading ?? empty
   const [time, setTime] = useState(0)
@@ -60,6 +61,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   function capture(frame: Frame, latency: number) {
     const now = performance.now()
     if (state === 'result' || (state === 'playing' && latency >= 500)) return
+    if (phoneHint) setPhoneHint('')
     if (state === 'setup' && handsUp(frame.body)) {
       if (!raisedAt.current || now - last.current > 400) raisedAt.current = now
       const held = now - raisedAt.current
@@ -88,7 +90,13 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     if (action === 'preview-on') setShowSelf(true)
     if (action === 'start' && state === 'setup' && ready) start(mode, recovering)
     if (action === 'pause' && state === 'playing') pause()
-    if (action === 'camera-lost' && state === 'playing') interrupt()
+    if (action === 'camera-lost' || action === 'camera-loading') {
+      setPhoneHint(
+        action === 'camera-lost' ? '请在手机上检查摄像头或重试' : '手机正在启动动作识别…',
+      )
+      if (state === 'playing') interrupt()
+      else setFrame(null)
+    }
     if (action === 'resume' && state === 'paused' && ready) start(mode, true)
     if (action === 'next' && state === 'result' && nextTrack) prepare(nextTrack)
     if (action === 'select' && state === 'result') {
@@ -128,6 +136,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     setState('setup')
     setError('')
     if (remote) {
+      setPhoneHint('')
       if (phone.status) phone.refresh()
       else phone.peer.current?.send({ action: 'setup' })
     }
@@ -178,6 +187,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   }
 
   function reconnect() {
+    setPhoneHint('')
     setState('setup')
     setFrame(null)
     setError('')
@@ -231,7 +241,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   }, [state, track, cues, judge, demo, practice])
 
   useEffect(() => {
-    if (!practice && !demo && status && state === 'playing') interrupt()
+    if (!practice && !demo && status) {
+      if (remote) setPhoneHint('')
+      if (state === 'playing') interrupt()
+      else setFrame(null)
+    }
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') state === 'playing' ? pause() : back()
@@ -331,7 +345,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                 <p className="feedback" role="status">
                   {status ||
                     (!reading &&
-                      (remote && !phonePreview ? '请在手机上开启摄像头' : '正在识别动作…')) ||
+                      (remote ? phoneHint || '请在手机上开启摄像头' : '正在识别动作…')) ||
                     hint ||
                     (holding
                       ? '保持举手 · ' + Math.floor(holding / 10) + '%'
@@ -401,7 +415,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             )}
             {!practice && !demo && !ready ? (
               <>
-                <p role="status">{status || '摄像头信号中断，正在等待画面恢复'}</p>
+                <p role="status">{status || phoneHint || '摄像头信号中断，正在等待画面恢复'}</p>
                 <p>已保留 {judge.score} 分 · 重连后可以从这里继续</p>
                 <button className="primary" onClick={reconnect}>
                   重新连接

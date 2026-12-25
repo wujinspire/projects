@@ -413,6 +413,33 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await expect(page.locator('.tile.selected .tile-best')).toBeVisible()
 })
 
+test('A blank or frozen setup camera can recover without starting on a stale pose', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await page.evaluate(() => {
+    const play = HTMLVideoElement.prototype.play
+    HTMLVideoElement.prototype.play = function () {
+      HTMLVideoElement.prototype.play = play
+      return new Promise<void>(() => {})
+    }
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText(/摄像头信号中断/)).toBeVisible()
+  await button(page, '重新连接').click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  const video = page.locator('video')
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect(page.getByText(/摄像头信号中断/)).toBeVisible()
+  await expect(button(page, '开始跟跳')).toHaveCount(0)
+  await expect(page.getByText('人体已识别')).toHaveCount(0)
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await startCamera(page)
+  await expectScore(page)
+})
+
 test('A stalled stream or unplugged camera preserves the last judged beat', async ({
   page,
   context,
@@ -483,6 +510,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   })
   await button(phone, '开启摄像头').click()
   await expect(phone.getByLabel('镜像预览')).toBeVisible({ timeout: 5_000 })
+  await expect(page.getByText('手机正在启动动作识别…')).toBeVisible()
   const mirror = page.getByRole('img', { name: '手机镜像预览' })
   await expect(button(phone, '开启大屏预览')).toBeVisible()
   await button(phone, '退出配对').click({ trial: true })
@@ -502,6 +530,12 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await button(phone, '开启大屏预览').click()
   await expect(mirror).toBeVisible()
   await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await phone.locator('video').evaluate((v: HTMLVideoElement) => v.pause())
+  await expect(page.getByText('请在手机上检查摄像头或重试')).toBeVisible()
+  await expect(button(page, '开始跟跳')).toBeDisabled()
+  await expect(button(phone, '重试')).toBeVisible()
+  await phone.locator('video').evaluate((v: HTMLVideoElement) => v.play())
+  await expect(page.getByText('人体已识别')).toBeVisible()
   await button(phone, '开始跟跳').click()
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
   await expect(mirror).toHaveJSProperty('naturalWidth', 320)

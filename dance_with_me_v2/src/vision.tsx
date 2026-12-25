@@ -39,6 +39,7 @@ export function useCamera(active: boolean, receive?: Capture) {
   const video = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
   const [status, setStatus] = useState('等待摄像头')
+  const [retryable, setRetryable] = useState(false)
   const [retry, setRetry] = useState(0)
   const fn = useRef(receive)
   fn.current = receive
@@ -47,7 +48,10 @@ export function useCamera(active: boolean, receive?: Capture) {
     if (!active) return
     return camera(
       video.current!,
-      setStatus,
+      (message, error = false) => {
+        setStatus(message)
+        setRetryable(error)
+      },
       scoring ? (...args) => fn.current?.(...args) : undefined,
     )
   }, [active, retry, scoring])
@@ -60,7 +64,7 @@ export function useCamera(active: boolean, receive?: Capture) {
     onPlaying: () => setStreaming(true),
     onEmptied: () => setStreaming(false),
   }
-  return { video, videoProps, streaming, status, retry: () => setRetry((n) => n + 1) }
+  return { video, videoProps, streaming, status, retryable, retry: () => setRetry((n) => n + 1) }
 }
 
 export function CameraView({
@@ -185,15 +189,18 @@ export function Phone({ room }: { room: string }) {
   }, [room])
   const canPreview = active && cam.streaming
   useEffect(() => {
+    if (!active || !cam.status) return
+    link.current?.send({ action: cam.retryable ? 'camera-lost' : 'camera-loading' })
+  }, [active, cam.status, cam.retryable])
+  useEffect(() => {
     if (!playing || !active) return
     const pauseWhenHidden = () => {
       if (document.hidden) link.current?.send({ action: 'pause' })
     }
-    if (cam.status) link.current?.send({ action: 'camera-lost' })
-    else pauseWhenHidden()
+    pauseWhenHidden()
     document.addEventListener('visibilitychange', pauseWhenHidden)
     return () => document.removeEventListener('visibilitychange', pauseWhenHidden)
-  }, [playing, active, cam.status])
+  }, [playing, active])
   useEffect(() => {
     if (!sharing) return
     if (!canPreview) {
@@ -333,7 +340,7 @@ export function Phone({ room }: { room: string }) {
                     {sharing ? '关闭大屏预览' : '开启大屏预览'}
                   </button>
                 )}
-                {cam.status.includes('请') && !cam.status.includes('允许') && (
+                {cam.retryable && (
                   <button className="secondary" onClick={cam.retry}>
                     <RefreshCw />
                     重试
