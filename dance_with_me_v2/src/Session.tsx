@@ -83,12 +83,17 @@ export function Session({ initial, track, select, exit }: Props) {
   }
   const local = mode === 'local' || (practice && showSelf)
   const cam = useCamera(local && state !== 'result', practice ? undefined : capture)
-  const phone = usePair(remote, capture, (action) => {
+  const phone = usePair(remote, capture, ({ action, song }) => {
     if (action === 'preview-on') setShowSelf(true)
+    if (action === 'start' && state === 'setup' && ready) start(mode, recovering)
     if (action === 'pause' && state === 'playing') pause()
     if (action === 'camera-lost' && state === 'playing') interrupt()
     if (action === 'resume' && state === 'paused' && ready) start(mode, true)
     if (action === 'next' && state === 'result') prepare(nextTrack)
+    if (action === 'select' && state === 'result') {
+      const choice = songs.find((track) => track.id === song)
+      if (choice) prepare(choice)
+    }
   })
   const status = remote ? phone.status : cam.status
   const ready = !status && reading !== null
@@ -100,6 +105,11 @@ export function Session({ initial, track, select, exit }: Props) {
   const inset = mirror && state === 'playing'
   const canToggle = mode === 'local' || practice || shared
   const hint = guidance(frame.body, frame.face)
+
+  useEffect(() => {
+    if (!remote || state !== 'setup' || !ready) return
+    phone.peer.current?.send({ action: recovering ? 'resume-ready' : 'ready' })
+  }, [remote, state, ready, recovering, phone.peer])
 
   function toggleMirror() {
     if (remote) phone.peer.current?.send({ action: showSelf ? 'mirror-hide' : 'mirror-show' })
@@ -184,7 +194,7 @@ export function Session({ initial, track, select, exit }: Props) {
 
   function finish() {
     judge.advance(Infinity)
-    phone.peer.current?.send({ action: 'done' })
+    phone.peer.current?.send({ action: 'done', score: judge.score, song: track.id })
     if (!demo && !practice && judge.score > best(track)) {
       localStorage.setItem('best-' + track.id, String(judge.score))
       setRecord(true)

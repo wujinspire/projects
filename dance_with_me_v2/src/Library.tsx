@@ -322,7 +322,7 @@ export function Library() {
           跟跳时可点右上角的小窗图标或按 M 查看自己。手机配对时先在手机上开启大屏预览。
           隐藏小窗后照常评分。
         </p>
-        <p>人脸只提示朝向。按 M 开关小窗，空格暂停，Esc 返回。结束后可对照动作复盘。</p>
+        <p>人脸只提示朝向。空格暂停，Esc 返回。结束后可对照动作复盘，选中一拍放慢练习。</p>
         <button className="primary" onClick={() => modal.current?.close()}>
           去选歌
           <ArrowDown />

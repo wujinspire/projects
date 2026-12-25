@@ -680,7 +680,13 @@ dialog p {
   justify-content: center;
 }
 .phone-actions button {
-  padding: 0 1em;
+  padding: 0 0.75em;
+  font-size: clamp(14px, 3.8vw, 17px);
+}
+.phone-pick {
+  width: 100%;
+  text-align: center;
+  margin-top: 14px;
 }
 .sheet .feedback {
   font-size: clamp(27px, 2.6vw, 46px);

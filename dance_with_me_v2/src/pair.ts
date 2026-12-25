@@ -1,13 +1,14 @@
 import type { Capture } from './camera'
 
 type Side = 'offer' | 'answer'
+export type Command = { action: string; song?: number; score?: number }
 
 export function connect(
   room: string,
   role: Side,
   onStatus: (message: string) => void,
   receive?: Capture,
-  control?: (action: string) => void,
+  control?: (message: Command) => void,
   preview?: (image: string | null) => void,
 ) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
@@ -61,7 +62,7 @@ export function connect(
     if (msg.frame) receive?.(msg.frame, msg.latency + rtt / 2)
     if (msg.action === 'preview-on') preview?.('')
     if (msg.action === 'preview-off') preview?.(null)
-    if (msg.action) control?.(msg.action)
+    if (msg.action) control?.(msg)
   }
   channel.onclose = () => close('连接已断开，请重新扫码')
   pc.onconnectionstatechange = () => {

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 
 import { camera } from './camera'
 import type { Capture } from './camera'
+import { levels, songs } from './catalog'
 import { connect } from './pair'
+import type { Command } from './pair'
 import { empty, guidance } from './score'
 import type { Frame } from './score'
 
@@ -81,7 +83,7 @@ export function CameraView({
   )
 }
 
-export function usePair(active: boolean, capture: Capture, control: (action: string) => void) {
+export function usePair(active: boolean, capture: Capture, control: (message: Command) => void) {
   const [status, setStatus] = useState('等待手机扫码')
   const [room, setRoom] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
@@ -104,7 +106,7 @@ export function usePair(active: boolean, capture: Capture, control: (action: str
       'offer',
       setStatus,
       (...args) => fn.current.capture(...args),
-      (action) => fn.current.control(action),
+      (message) => fn.current.control(message),
       (image) => {
         clearTimeout(expiry)
         setPreview((current) => (image && current === null ? null : image))
@@ -159,7 +161,8 @@ export function Phone({ room }: { room: string }) {
   const [hidden, setHidden] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
   const [frame, setFrame] = useState(empty)
-  const [action, setAction] = useState('setup')
+  const [{ action, song, score }, setCommand] = useState<Command>({ action: 'setup' })
+  const ready = action === 'ready' || action === 'resume-ready'
   const playing = action === 'playing'
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
@@ -169,13 +172,13 @@ export function Phone({ room }: { room: string }) {
     setFrame(frame)
   })
   useEffect(() => {
-    const peer = connect(room, 'answer', setConnection, undefined, (value) => {
-      if (value === 'mirror-hide' || value === 'mirror-show') {
-        setHidden(value === 'mirror-hide')
+    const peer = connect(room, 'answer', setConnection, undefined, (message) => {
+      if (message.action === 'mirror-hide' || message.action === 'mirror-show') {
+        setHidden(message.action === 'mirror-hide')
         return
       }
-      setAction(value)
-      if (value === 'done') setFrame(empty)
+      setCommand(message)
+      if (message.action === 'done') setFrame(empty)
     })
     link.current = peer
     return () => peer.close()
@@ -244,7 +247,7 @@ export function Phone({ room }: { room: string }) {
           aria-hidden={!active}
         />
         <section>
-          {!active && (
+          {!active && (!done || connection) && (
             <>
               <div className="kicker">
                 <Smartphone /> PHONE CAMERA
@@ -260,10 +263,35 @@ export function Phone({ room }: { room: string }) {
           )}
           {done && !connection && (
             <>
-              <p>本曲结束，摄像头已关闭。选下一首后重新开启。</p>
-              <button className="primary" onClick={() => link.current?.send({ action: 'next' })}>
-                下一首
-              </button>
+              <div className="kicker">{songs.find((track) => track.id === song)?.title}</div>
+              <h2>{score} 分</h2>
+              <p>摄像头已关闭，选歌后重新开启。</p>
+              <div className="twins">
+                <button
+                  className="secondary"
+                  onClick={() => link.current?.send({ action: 'select', song })}
+                >
+                  再跳一次
+                </button>
+                <button className="primary" onClick={() => link.current?.send({ action: 'next' })}>
+                  下一首
+                </button>
+              </div>
+              <select
+                className="secondary phone-pick"
+                aria-label="手机选歌"
+                value=""
+                onChange={(e) => link.current?.send({ action: 'select', song: +e.target.value })}
+              >
+                <option value="" disabled>
+                  选择其他舞曲
+                </option>
+                {songs.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.title} · {levels[track.level]}
+                  </option>
+                ))}
+              </select>
             </>
           )}
           {active && (
@@ -272,13 +300,21 @@ export function Phone({ room }: { room: string }) {
               <p className="feedback" role="status">
                 {cam.status ||
                   guidance(frame.body, frame.face) ||
-                  (action === 'setup'
+                  (ready || action === 'setup'
                     ? '双手举高 1 秒，自动开跳'
                     : playing
                       ? '全身已入镜，请看大屏跟跳。'
                       : '大屏已暂停。')}
               </p>
               <div className="phone-actions">
+                {ready && !cam.status && (
+                  <button
+                    className="primary"
+                    onClick={() => link.current?.send({ action: 'start' })}
+                  >
+                    {action === 'resume-ready' ? '继续跟跳' : '开始跟跳'}
+                  </button>
+                )}
                 {canPreview && (
                   <button
                     className="secondary"
@@ -317,13 +353,17 @@ export function Phone({ room }: { room: string }) {
               </div>
             </>
           )}
-          <p className="note">
-            {canPreview
-              ? sharing && hidden
-                ? '大屏已隐藏小窗，画面传输已暂停。'
-                : '仅配对大屏可见，本曲结束自动关闭。'
-              : '动作在手机上识别，请保持此页面亮屏。'}
-          </p>
+          {active && (
+            <p className="note">
+              {!canPreview
+                ? '动作在手机上识别，请保持此页面亮屏。'
+                : !sharing
+                  ? '镜像仅手机可见，请保持此页面亮屏。'
+                  : hidden
+                    ? '大屏已隐藏小窗，画面传输已暂停。'
+                    : '已向配对大屏共享镜像，本曲结束自动关闭。'}
+            </p>
+          )}
           <button className="text" onClick={stop}>
             <Check /> 结束连接
           </button>
