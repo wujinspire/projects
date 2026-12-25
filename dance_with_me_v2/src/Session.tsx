@@ -28,11 +28,12 @@ type State = 'setup' | 'playing' | 'paused' | 'result'
 type Props = {
   initial: 'choose' | 'phone'
   track: Track
+  nextTrack?: Track
   select: (track: Track) => void
   exit: () => void
 }
 
-export function Session({ initial, track, select, exit }: Props) {
+export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
   const [state, setState] = useState<State>('setup')
   const [reading, setFrame] = useState<Frame | null>(null)
@@ -54,7 +55,6 @@ export function Session({ initial, track, select, exit }: Props) {
   const demo = mode === 'demo'
   const remote = mode === 'phone'
   const recovering = state === 'setup' && time > 0
-  const nextTrack = songs[(songs.indexOf(track) + 1) % songs.length]
   const firstMove = recovering ? (cues[judge.hits.length] ?? cues[cues.length - 1]) : cues[0]
 
   function capture(frame: Frame, latency: number) {
@@ -90,7 +90,7 @@ export function Session({ initial, track, select, exit }: Props) {
     if (action === 'pause' && state === 'playing') pause()
     if (action === 'camera-lost' && state === 'playing') interrupt()
     if (action === 'resume' && state === 'paused' && ready) start(mode, true)
-    if (action === 'next' && state === 'result') prepare(nextTrack)
+    if (action === 'next' && state === 'result' && nextTrack) prepare(nextTrack)
     if (action === 'select' && state === 'result') {
       const choice = songs.find((track) => track.id === song)
       if (choice) prepare(choice)
@@ -196,7 +196,12 @@ export function Session({ initial, track, select, exit }: Props) {
   function finish() {
     if (practice) audio.current!.playbackRate = 1
     else judge.advance(Infinity)
-    phone.peer.current?.send({ action: 'done', score: judge.score, song: track.id })
+    phone.peer.current?.send({
+      action: 'done',
+      score: judge.score,
+      song: track.id,
+      next: nextTrack?.id,
+    })
     if (!demo && !practice && judge.score > best(track)) {
       localStorage.setItem('best-' + track.id, String(judge.score))
       setRecord(true)
@@ -484,9 +489,11 @@ export function Session({ initial, track, select, exit }: Props) {
           </div>
           <div className="after-song">
             {!practice && <Review {...{ judge, demo, track }} audio={audio.current!} />}
-            <button className="text" onClick={() => prepare(nextTrack)}>
-              下一首 · {nextTrack.title} <ChevronRight />
-            </button>
+            {nextTrack && (
+              <button className="text" onClick={() => prepare(nextTrack)}>
+                下一首 · {nextTrack.title} <ChevronRight />
+              </button>
+            )}
           </div>
         </section>
       )}

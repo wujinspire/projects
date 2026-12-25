@@ -424,13 +424,10 @@ h2 {
 .selected strong {
   color: var(--lime);
 }
-.cover b,
-.cover time {
+.cover b {
   position: absolute;
   display: grid;
   place-items: center;
-}
-.cover b {
   left: 9px;
   top: 9px;
   background: var(--lime);
@@ -439,14 +436,29 @@ h2 {
   border-radius: 50%;
   font-size: 14px;
 }
-.cover time {
-  right: 9px;
+.cover time,
+.tile-best {
+  position: absolute;
   bottom: 9px;
   letter-spacing: 0.025em;
   padding: 3px 7px;
   border-radius: 6px;
   background: #11102bba;
   font-size: 13px;
+}
+.cover time {
+  right: 9px;
+}
+.tile-best {
+  left: 9px;
+  color: var(--lime);
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.tile-best svg {
+  width: 1em;
+  height: 1em;
 }
 .tile strong {
   display: flex;
@@ -1539,10 +1551,16 @@ dialog p {
     left: 6px;
     font-size: 11px;
   }
-  .cover time {
-    right: 6px;
+  .cover time,
+  .tile-best {
     bottom: 6px;
     font-size: 11px;
+  }
+  .cover time {
+    right: 6px;
+  }
+  .tile-best {
+    left: 6px;
   }
   .selected .cover {
     outline-width: 2px;

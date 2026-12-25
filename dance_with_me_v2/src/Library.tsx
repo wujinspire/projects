@@ -14,6 +14,7 @@ import {
   Search,
   Shuffle,
   Sparkles,
+  Trophy,
   X,
   Zap,
 } from 'lucide-react'
@@ -22,6 +23,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Track } from './dance'
 import { artwork, best, clock, levels, music, songs } from './catalog'
 import { Session } from './Session'
+
+const pageSize = 10
 
 export function Logo() {
   return (
@@ -45,8 +48,21 @@ function Difficulty({ level }: { level: number }) {
   )
 }
 
+function TileBest({ song }: { song: Track }) {
+  const score = best(song)
+  if (!score) return null
+  return (
+    <span className="tile-best" title="个人最佳">
+      <Trophy /> {score}
+    </span>
+  )
+}
+
 export function Library() {
-  const [song, select] = useState(songs[0])
+  const [selected, select] = useState(() => {
+    const id = Number(new URLSearchParams(location.search).get('song'))
+    return songs.find((s) => s.id === id) ?? songs[0]
+  })
   const [mode, setMode] = useState<'choose' | 'phone' | null>(null)
   const [favorites, setFavorites] = useState(() =>
     songs.filter((s) => localStorage.getItem('fav-' + s.id) === '1').map((s) => s.id),
@@ -60,20 +76,29 @@ export function Library() {
   const top = useRef<HTMLDivElement>(null)
   const modal = useRef<HTMLDialogElement>(null)
   const scroll = useRef(0)
-  const favorite = favorites.includes(song.id)
   const visible = songs.filter(
     (s) =>
       (!saved || favorites.includes(s.id)) &&
       (!level || s.level === level) &&
       (s.title + ' ' + s.genre).toLowerCase().includes(query.trim().toLowerCase()),
   )
-  const [page, setPage] = useState(0)
-  const pages = Math.ceil(visible.length / 10)
-  const slice = visible.slice(page * 10, page * 10 + 10)
+  const song = visible.includes(selected) ? selected : (visible[0] ?? selected)
+  const favorite = favorites.includes(song.id)
+  const [manualPage, setPage] = useState<number | null>(null)
+  const pages = Math.ceil(visible.length / pageSize)
+  const selectedPage = Math.floor(visible.indexOf(song) / pageSize)
+  const page = Math.max(0, Math.min(manualPage ?? selectedPage, pages - 1))
+  const slice = visible.slice(page * pageSize, (page + 1) * pageSize)
 
   function pick(next: Track) {
     audio.current?.pause()
     setError('')
+    if (!visible.includes(next)) {
+      showSaved(false)
+      setLevel(0)
+      search('')
+    }
+    setPage(null)
     select(next)
     top.current?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -86,18 +111,33 @@ export function Library() {
   function start(initial: 'choose' | 'phone') {
     scroll.current = window.scrollY
     audio.current?.pause()
+    select(song)
     setMode(initial)
   }
 
   useEffect(() => {
+    const url = new URL(location.href)
+    if (song.id === 1) url.searchParams.delete('song')
+    else url.searchParams.set('song', String(song.id))
+    history.replaceState(history.state, '', url)
+  }, [song])
+  useEffect(() => {
     if (mode === null) window.scrollTo(0, scroll.current)
   }, [mode])
-  useEffect(() => {
-    if (page >= pages && page > 0) setPage(Math.max(0, pages - 1))
-  }, [page, pages])
 
-  if (mode)
-    return <Session initial={mode} track={song} select={select} exit={() => setMode(null)} />
+  if (mode) {
+    const next =
+      visible.length > 1 ? visible[(visible.indexOf(song) + 1) % visible.length] : undefined
+    return (
+      <Session
+        initial={mode}
+        track={song}
+        nextTrack={next}
+        select={pick}
+        exit={() => setMode(null)}
+      />
+    )
+  }
   const record = best(song)
   return (
     <main className="library" ref={top}>
@@ -108,7 +148,7 @@ export function Library() {
             className={!saved ? 'chosen' : ''}
             onClick={() => {
               showSaved(false)
-              setPage(0)
+              setPage(null)
             }}
           >
             舞曲库
@@ -117,7 +157,7 @@ export function Library() {
             className={saved ? 'chosen' : ''}
             onClick={() => {
               showSaved(true)
-              setPage(0)
+              setPage(null)
             }}
           >
             我的收藏
@@ -216,7 +256,7 @@ export function Library() {
               value={query}
               onChange={(e) => {
                 search(e.target.value)
-                setPage(0)
+                setPage(null)
               }}
             />
           </label>
@@ -226,7 +266,7 @@ export function Library() {
               value={level}
               onChange={(e) => {
                 setLevel(+e.target.value)
-                setPage(0)
+                setPage(null)
               }}
             >
               {levels.map((label, i) => (
@@ -261,6 +301,7 @@ export function Library() {
                 showSaved(false)
                 setLevel(0)
                 search('')
+                setPage(null)
               }}
             >
               查看全部
@@ -282,6 +323,7 @@ export function Library() {
                     <AudioLines size={16} />
                   </b>
                 )}
+                <TileBest song={s} />
                 <time>{clock(s.duration)}</time>
               </div>
               <strong>

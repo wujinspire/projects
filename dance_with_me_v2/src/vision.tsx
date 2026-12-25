@@ -161,7 +161,7 @@ export function Phone({ room }: { room: string }) {
   const [hidden, setHidden] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
   const [frame, setFrame] = useState(empty)
-  const [{ action, song, score }, setCommand] = useState<Command>({ action: 'setup' })
+  const [{ action, song, score, next }, setCommand] = useState<Command>({ action: 'setup' })
   const ready = action === 'ready' || action === 'resume-ready'
   const playing = action === 'playing'
   const link = useRef<ReturnType<typeof connect> | null>(null)
@@ -273,9 +273,14 @@ export function Phone({ room }: { room: string }) {
                 >
                   再跳一次
                 </button>
-                <button className="primary" onClick={() => link.current?.send({ action: 'next' })}>
-                  下一首
-                </button>
+                {next && (
+                  <button
+                    className="primary"
+                    onClick={() => link.current?.send({ action: 'next' })}
+                  >
+                    下一首
+                  </button>
+                )}
               </div>
               <select
                 className="secondary phone-pick"
