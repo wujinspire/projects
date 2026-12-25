@@ -673,6 +673,15 @@ dialog p {
   display: flex;
   margin-inline: auto;
 }
+.phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.phone-actions button {
+  padding: 0 1em;
+}
 .sheet .feedback {
   font-size: clamp(27px, 2.6vw, 46px);
   font-weight: 800;
@@ -702,6 +711,8 @@ dialog p {
   backdrop-filter: blur(9px);
 }
 .playing {
+  --mirror-width: min(20vw, 34dvh, 396px);
+  --mirror-height: min(15vw, 25dvh, 297px);
   overflow: hidden;
   padding: 0;
 }
@@ -713,10 +724,34 @@ dialog p {
 }
 .dancer {
   position: absolute;
-  inset: 7% 0 7%;
-  width: 100%;
+  inset: 7% 23%;
+  width: 54%;
   height: 86%;
   pointer-events: none;
+}
+.self-view {
+  position: absolute;
+  right: 3%;
+  bottom: 3.5%;
+  width: var(--mirror-width);
+  height: var(--mirror-height);
+  background: #100d25;
+  border: 2px solid #84f8eccc;
+  border-radius: clamp(12px, 1.4vw, 24px);
+  box-shadow: 0 5px 24px #0b082968;
+  overflow: hidden;
+}
+.self-view .mirror {
+  display: block;
+  height: 100%;
+  border-radius: 0;
+}
+.waiting-preview {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: clamp(12px, 1.2vw, 20px);
 }
 .hud {
   position: absolute;
@@ -728,6 +763,30 @@ dialog p {
 .hud button {
   background: #16112fa6;
   --size: clamp(36px, 3.3vw, 56px);
+}
+.hud .mirror-switch {
+  width: auto;
+  min-width: var(--size);
+  font-size: clamp(15px, 1.2vw, 22px);
+}
+.mirror-switch[aria-pressed='true'] {
+  color: var(--mint);
+  border-color: #76ffed99;
+  background: #101531e6;
+}
+.mirror-switch span {
+  margin-right: 0.9em;
+}
+.mirror-switch svg {
+  margin-left: 0.9em;
+}
+@media (max-width: 920px) {
+  .mirror-switch span {
+    display: none;
+  }
+  .mirror-switch svg {
+    margin-left: 0;
+  }
 }
 .song-title {
   text-shadow: 0 2px 8px #121032;
@@ -888,6 +947,15 @@ dialog p {
   justify-items: center;
   gap: 3vh;
 }
+.with-mirror .cues {
+  top: 13%;
+  bottom: calc(var(--mirror-height) + 5%);
+  right: 3%;
+  width: var(--mirror-width);
+  align-content: center;
+  justify-content: center;
+  gap: 1.5dvh;
+}
 .target,
 .next {
   display: flex;
@@ -926,6 +994,7 @@ dialog p {
 .next {
   font-size: clamp(15px, 1.2vw, 21px);
   gap: 0.4em;
+  white-space: nowrap;
   padding: 0.45em 0.8em;
   font-weight: 700;
 }
@@ -1066,6 +1135,9 @@ dialog p {
   }
 }
 @media (max-width: 800px) {
+  .next svg {
+    display: none;
+  }
   header {
     gap: 3vw;
   }
@@ -1355,13 +1427,44 @@ dialog p {
     top: 12%;
   }
 }
-@media (max-aspect-ratio: 3/4) {
+@media (max-aspect-ratio: 3/4), (max-width: 630px) and (orientation: portrait) {
   .game {
     background-position: center top;
   }
   .dancer {
     top: 22%;
+    left: 0;
+    width: 100%;
     height: 54%;
+  }
+  .with-mirror {
+    --mirror-width: min(34vw, 22dvh);
+    --mirror-height: min(25vw, 16dvh);
+    --mirror-top: max(10%, 76px);
+  }
+  .self-view {
+    top: var(--mirror-top);
+    right: 4%;
+  }
+  .with-mirror .dancer {
+    top: calc(var(--mirror-top) + var(--mirror-height) + 1%);
+    height: calc(74% - var(--mirror-top) - var(--mirror-height));
+  }
+  .with-mirror .score {
+    top: var(--mirror-top);
+    width: 58vw;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .with-mirror .verdict {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    flex-basis: 100%;
+    gap: 6px;
+  }
+  .with-mirror .verdict span {
+    padding: 0.3em 0.6em;
   }
   .hud {
     top: 2%;
@@ -1384,6 +1487,9 @@ dialog p {
   }
   .progress div {
     height: 4px;
+  }
+  .progress span {
+    display: none;
   }
   .score {
     display: flex;
@@ -1421,8 +1527,10 @@ dialog p {
   .verdict span {
     font-size: 11px;
   }
-  .cues {
+  .cues,
+  .with-mirror .cues {
     display: flex;
+    width: auto;
     align-items: end;
     top: auto;
     bottom: 4%;
@@ -1515,6 +1623,25 @@ dialog p {
   .hud button {
     --size: 33px;
     font-size: 14px;
+  }
+  .with-mirror .cues {
+    top: 16%;
+    gap: 1dvh;
+  }
+  .with-mirror .target {
+    font-size: clamp(12px, 3.6dvh, 18px);
+    gap: 0.22em;
+    padding: 0.4em 0.7em;
+  }
+  .with-mirror .ring div {
+    width: 19dvh;
+  }
+  .with-mirror .next {
+    font-size: clamp(11px, 3.1dvh, 14px);
+    padding: 0.25em 0.5em;
+  }
+  .with-mirror .next canvas {
+    width: 10dvh;
   }
   .score {
     top: 17%;

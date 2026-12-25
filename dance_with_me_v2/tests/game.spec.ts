@@ -27,6 +27,25 @@ async function expectScore(page: Page) {
   await expect(page.locator('.total')).toHaveText(/^[0-9]*[1-9][0-9]*$/)
 }
 
+async function checkMirrorPosition(page: Page) {
+  const window = page.locator('.self-view')
+  await expect(window).toBeInViewport({ ratio: 1 })
+  const overlaps = await window.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const avoid = '.dancer, .total, .breakdown, .verdict, .target, .next, .hud, .warning, .count'
+    return [...document.querySelectorAll(avoid)]
+      .filter((node) => {
+        const rect = node.getBoundingClientRect()
+        return (
+          Math.min(box.right, rect.right) - Math.max(box.left, rect.left) > 1 &&
+          Math.min(box.bottom, rect.bottom) - Math.max(box.top, rect.top) > 1
+        )
+      })
+      .map((node) => node.className)
+  })
+  expect(overlaps).toEqual([])
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(button(page, '开始跳舞')).toBeVisible()
@@ -132,8 +151,26 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   ).toBeGreaterThanOrEqual(26)
   await button(page, '开始跟跳').click()
   await expect(page.getByLabel('领舞')).toBeVisible()
+  await expect(mirror).toHaveCSS('opacity', '1')
+  await checkMirrorPosition(page)
+  await button(page, '隐藏小窗').click()
   await expect(mirror).toHaveCSS('opacity', '0')
   await expectScore(page)
+  await button(page, '暂停').click()
+  await button(page, '继续').click()
+  await expect(button(page, '显示小窗')).toBeVisible()
+  await page.keyboard.press('m')
+  await expect(mirror).toHaveCSS('opacity', '1')
+  await expect(player(page)).toHaveJSProperty('paused', false)
+  for (const [width, height] of [
+    [1280, 720],
+    [844, 390],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await checkMirrorPosition(page)
+  }
 })
 
 test('Scoring starts even if face detection cannot load', async ({ page, context }) => {
@@ -215,14 +252,27 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(mirror).toBeVisible()
   await startCamera(page)
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+  await expect(mirror).toHaveJSProperty('naturalWidth', 320)
+  await checkMirrorPosition(page)
+  await button(page, '隐藏小窗').click()
   await expect(mirror).toHaveCount(0)
-  await expect(button(phone, '关闭大屏预览')).toHaveCount(0)
+  await expect(phone.getByText(/画面传输已暂停/)).toBeVisible()
   await expectScore(page)
+  await button(page, '显示小窗').click()
+  await expect(mirror).toBeVisible()
+  await button(phone, '关闭大屏预览').click()
+  await expect(mirror).toHaveCount(0)
+  await expect(button(page, '显示小窗')).toHaveCount(0)
+  await button(phone, '开启大屏预览').click()
+  await expect(mirror).toBeVisible()
   await button(phone, '暂停').click()
   await expect(player(page)).toHaveJSProperty('paused', true)
+  await expect(mirror).toBeVisible()
   await button(phone, '继续').click()
   await expect(player(page)).toHaveJSProperty('paused', false)
+  await expect(mirror).toHaveJSProperty('naturalWidth', 320)
   await finishSong(page)
+  await expect(mirror).toHaveCount(0)
   await expect(phone.getByText(/摄像头已关闭/)).toBeVisible()
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
   await button(phone, '下一首').click()

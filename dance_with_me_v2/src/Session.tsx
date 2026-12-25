@@ -36,6 +36,7 @@ export function Session({ initial, track, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
   const [state, setState] = useState<State>('setup')
   const [reading, setFrame] = useState<Frame | null>(null)
+  const [showSelf, setShowSelf] = useState(true)
   const frame = reading ?? empty
   const [time, setTime] = useState(0)
   const [error, setError] = useState('')
@@ -76,16 +77,26 @@ export function Session({ initial, track, select, exit }: Props) {
   }
   const cam = useCamera(mode === 'local' && state !== 'result', capture)
   const phone = usePair(remote, capture, (action) => {
+    if (action === 'preview-on') setShowSelf(true)
     if (action === 'pause' && state === 'playing') pause()
     if (action === 'resume' && state === 'paused') start(mode, true)
     if (action === 'next' && state === 'result') prepare(nextTrack)
   })
   const status = remote ? phone.status : cam.status
   const ready = !status && reading !== null
-  const localPreview = mode === 'local' && cam.streaming && state === 'setup'
-  const phonePreview = remote && !status && state === 'setup' && phone.preview
+  const showPreview = state === 'setup' || (showSelf && state !== 'result')
+  const localPreview = mode === 'local' && cam.streaming && showPreview
+  const shared = remote && !status && phone.preview !== null
+  const phonePreview = shared && showPreview
   const mirror = localPreview || phonePreview
+  const inset = mirror && state === 'playing'
+  const canToggle = mode === 'local' || shared
   const hint = guidance(frame.body, frame.face)
+
+  function toggleMirror() {
+    if (remote) phone.peer.current?.send({ action: showSelf ? 'mirror-hide' : 'mirror-show' })
+    setShowSelf(!showSelf)
+  }
 
   function prepare(song: Track) {
     select(song)
@@ -181,6 +192,9 @@ export function Session({ initial, track, select, exit }: Props) {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') state === 'playing' ? pause() : back()
+      if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (state === 'playing' && canToggle) toggleMirror()
+      }
       if (e.code !== 'Space' || e.repeat || e.target instanceof HTMLButtonElement) return
       if (state === 'playing') pause()
       else if (state === 'paused' && (demo || practice || !status)) start(mode, true)
@@ -194,21 +208,26 @@ export function Session({ initial, track, select, exit }: Props) {
       window.removeEventListener('keydown', key)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [state, mode, status, track])
+  }, [state, mode, status, track, canToggle, showSelf])
 
   return (
     <main
-      className={'game center ' + state}
+      className={'game center ' + state + (inset ? ' with-mirror' : '')}
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
       <audio ref={audio} preload="auto" src={music(track)} onEnded={finish} />
-      <div className={mirror ? 'sheet mirror-layout' : 'camera-root'}>
+      <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>
         <video
           {...cam.videoProps}
           className={localPreview ? 'mirror' : 'capture'}
           aria-hidden={!localPreview}
         />
-        {phonePreview && <img className="mirror" alt="手机镜像预览" src={phonePreview} />}
+        {phonePreview &&
+          (phone.preview ? (
+            <img className="mirror" alt="手机镜像预览" src={phone.preview} />
+          ) : (
+            <div className="waiting-preview">等待手机画面…</div>
+          ))}
         {state === 'setup' && (
           <section
             className={
@@ -293,7 +312,7 @@ export function Session({ initial, track, select, exit }: Props) {
                 <p className="note">
                   <ShieldCheck />
                   {phonePreview
-                    ? '开跳后自动关闭大屏预览'
+                    ? '开跳后画面缩为小窗，可随时隐藏'
                     : remote && ready
                       ? '在手机上点「开启大屏预览」可查看自己'
                       : '视频不上传，人脸只提示朝向。'}
@@ -305,48 +324,52 @@ export function Session({ initial, track, select, exit }: Props) {
             )}
           </section>
         )}
+        {state === 'paused' && (
+          <section className={mirror ? 'setup-panel' : 'sheet'}>
+            <div className="kicker">
+              {clock(time)} / {clock(track.duration)}
+            </div>
+            <h2>已暂停</h2>
+            {error && <p role="alert">{error}</p>}
+            {!practice && !demo && status ? (
+              <>
+                <p>{status}</p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setState('setup')
+                    setFrame(null)
+                    if (remote) phone.refresh()
+                    else cam.retry()
+                  }}
+                >
+                  重新连接
+                </button>
+              </>
+            ) : (
+              <div className="twins">
+                <button className="primary" onClick={() => start(mode, true)}>
+                  <Play />
+                  继续
+                </button>
+                <button className="secondary" onClick={() => start(mode)}>
+                  <RotateCcw />
+                  重来
+                </button>
+              </div>
+            )}
+            <button className="text" onClick={exit}>
+              返回曲库
+            </button>
+          </section>
+        )}
       </div>
       {state === 'playing' && (
-        <Stage {...{ track, judge, time, frame, practice, demo, pause }} audio={audio.current!} />
-      )}
-      {state === 'paused' && (
-        <section className="sheet">
-          <div className="kicker">
-            {clock(time)} / {clock(track.duration)}
-          </div>
-          <h2>已暂停</h2>
-          {error && <p role="alert">{error}</p>}
-          {!practice && !demo && status ? (
-            <>
-              <p>{status}</p>
-              <button
-                className="primary"
-                onClick={() => {
-                  setState('setup')
-                  setFrame(null)
-                  if (remote) phone.refresh()
-                  else cam.retry()
-                }}
-              >
-                重新连接
-              </button>
-            </>
-          ) : (
-            <div className="twins">
-              <button className="primary" onClick={() => start(mode, true)}>
-                <Play />
-                继续
-              </button>
-              <button className="secondary" onClick={() => start(mode)}>
-                <RotateCcw />
-                重来
-              </button>
-            </div>
-          )}
-          <button className="text" onClick={exit}>
-            返回曲库
-          </button>
-        </section>
+        <Stage
+          {...{ track, judge, time, frame, practice, demo, pause }}
+          audio={audio.current!}
+          mirror={canToggle ? { visible: showSelf, toggle: toggleMirror } : undefined}
+        />
       )}
       {state === 'result' && (
         <section className="sheet results">

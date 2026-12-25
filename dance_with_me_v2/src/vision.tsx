@@ -58,7 +58,7 @@ export function useCamera(active: boolean, receive: Capture) {
 export function usePair(active: boolean, capture: Capture, control: (action: string) => void) {
   const [status, setStatus] = useState('等待手机扫码')
   const [room, setRoom] = useState('')
-  const [preview, setPreview] = useState('')
+  const [preview, setPreview] = useState<string | null>(null)
   const fn = useRef({ capture, control })
   fn.current = { capture, control }
   const peer = useRef<ReturnType<typeof connect> | null>(null)
@@ -81,14 +81,14 @@ export function usePair(active: boolean, capture: Capture, control: (action: str
       (action) => fn.current.control(action),
       (image) => {
         clearTimeout(expiry)
-        setPreview(image)
-        if (image) expiry = window.setTimeout(() => setPreview(''), 1200)
+        setPreview((current) => (image && current === null ? null : image))
+        if (image) expiry = window.setTimeout(() => setPreview((current) => current && ''), 1200)
       },
     )
     peer.current = link
     return () => {
       clearTimeout(expiry)
-      setPreview('')
+      setPreview(null)
       link.close()
     }
   }, [active, room])
@@ -130,6 +130,7 @@ export function Phone({ room }: { room: string }) {
   useStayAwake()
   const [enabled, setEnabled] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [hidden, setHidden] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
   const [frame, setFrame] = useState(empty)
   const [action, setAction] = useState('setup')
@@ -137,20 +138,23 @@ export function Phone({ room }: { room: string }) {
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
   const active = enabled && !connection && !done
-  const showMirror = active && !playing
   const cam = useCamera(active, (frame, latency) => {
     link.current?.send({ frame, latency })
     setFrame(frame)
   })
   useEffect(() => {
     const peer = connect(room, 'answer', setConnection, undefined, (value) => {
+      if (value === 'mirror-hide' || value === 'mirror-show') {
+        setHidden(value === 'mirror-hide')
+        return
+      }
       setAction(value)
       if (value === 'done') setFrame(empty)
     })
     link.current = peer
     return () => peer.close()
   }, [room])
-  const canPreview = active && action === 'setup' && cam.streaming
+  const canPreview = active && cam.streaming
   useEffect(() => {
     if (!sharing) return
     if (!canPreview) {
@@ -158,44 +162,53 @@ export function Phone({ room }: { room: string }) {
       return
     }
     const peer = link.current!
+    peer.send({ action: 'preview-on' })
+    return () => peer.send({ action: 'preview-off' })
+  }, [sharing, canPreview])
+  useEffect(() => {
+    if (!sharing || !canPreview || hidden) return
+    const peer = link.current!
     const video = cam.video.current!
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d')!
-    const timer = window.setInterval(() => {
-      if (document.hidden || video.readyState < 2) return
-      const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight))
-      const width = Math.round(video.videoWidth * scale)
-      const height = Math.round(video.videoHeight * scale)
-      if (canvas.width !== width) canvas.width = width
-      if (canvas.height !== height) canvas.height = height
-      ctx.drawImage(video, 0, 0, width, height)
-      let preview = canvas.toDataURL('image/jpeg', 0.55)
-      if (preview.length >= 60_000) preview = canvas.toDataURL('image/jpeg', 0.2)
-      if (preview.length < 60_000) peer.send({ preview })
-    }, 150)
-    return () => {
-      clearInterval(timer)
-      peer.send({ action: 'hide-preview' })
-    }
-  }, [sharing, canPreview, cam.video])
+    const timer = window.setInterval(
+      () => {
+        if (document.hidden || video.readyState < 2) return
+        const scale = Math.min(
+          1,
+          (playing ? 320 : 480) / Math.max(video.videoWidth, video.videoHeight),
+        )
+        const width = Math.round(video.videoWidth * scale)
+        const height = Math.round(video.videoHeight * scale)
+        if (canvas.width !== width) canvas.width = width
+        if (canvas.height !== height) canvas.height = height
+        ctx.drawImage(video, 0, 0, width, height)
+        let preview = canvas.toDataURL('image/jpeg', 0.55)
+        if (preview.length >= 60_000) preview = canvas.toDataURL('image/jpeg', 0.2)
+        peer.sendPreview(preview)
+      },
+      playing ? 80 : 150,
+    )
+    return () => clearInterval(timer)
+  }, [sharing, canPreview, hidden, playing, cam.video])
   const stop = () => {
     link.current?.close()
     location.replace('/')
   }
   return (
     <main className="center phone">
-      <div className={showMirror ? 'sheet mirror-layout' : 'sheet'}>
+      <div className={active ? 'sheet mirror-layout' : 'sheet'}>
         <button className="circle close" onClick={stop} aria-label="退出配对">
           <X />
         </button>
         <video
           {...cam.videoProps}
           hidden={!active}
-          className={showMirror ? 'mirror' : 'capture'}
-          aria-hidden={!showMirror}
+          className={active ? 'mirror' : 'capture'}
+          aria-hidden={!active}
         />
         <section>
-          {!showMirror && (
+          {!active && (
             <>
               <div className="kicker">
                 <Smartphone /> PHONE CAMERA
@@ -229,40 +242,50 @@ export function Phone({ room }: { room: string }) {
                       ? '全身已入镜，请看大屏跟跳。'
                       : '大屏已暂停。')}
               </p>
-              {canPreview && (
-                <button
-                  className="secondary"
-                  aria-pressed={sharing}
-                  onClick={() => setSharing(!sharing)}
-                >
-                  <Monitor />
-                  {sharing ? '关闭大屏预览' : '开启大屏预览'}
-                </button>
-              )}
-              {cam.status.includes('请') && !cam.status.includes('允许') && (
-                <button className="secondary" onClick={cam.retry}>
-                  <RefreshCw />
-                  重试
-                </button>
-              )}
-              {action === 'paused' && (
-                <button
-                  className="primary"
-                  onClick={() => link.current?.send({ action: 'resume' })}
-                >
-                  继续
-                </button>
-              )}
-              {playing && (
-                <button className="primary" onClick={() => link.current?.send({ action: 'pause' })}>
-                  暂停
-                </button>
-              )}
+              <div className="phone-actions">
+                {canPreview && (
+                  <button
+                    className="secondary"
+                    aria-pressed={sharing}
+                    onClick={() => {
+                      setHidden(false)
+                      setSharing(!sharing)
+                    }}
+                  >
+                    <Monitor />
+                    {sharing ? '关闭大屏预览' : '开启大屏预览'}
+                  </button>
+                )}
+                {cam.status.includes('请') && !cam.status.includes('允许') && (
+                  <button className="secondary" onClick={cam.retry}>
+                    <RefreshCw />
+                    重试
+                  </button>
+                )}
+                {action === 'paused' && (
+                  <button
+                    className="primary"
+                    onClick={() => link.current?.send({ action: 'resume' })}
+                  >
+                    继续
+                  </button>
+                )}
+                {playing && (
+                  <button
+                    className="primary"
+                    onClick={() => link.current?.send({ action: 'pause' })}
+                  >
+                    暂停
+                  </button>
+                )}
+              </div>
             </>
           )}
           <p className="note">
             {canPreview
-              ? '仅配对大屏可见，开跳后自动关闭。'
+              ? sharing && hidden
+                ? '大屏已隐藏小窗，画面传输已暂停。'
+                : '仅配对大屏可见，本曲结束自动关闭。'
               : '动作在手机上识别，请保持此页面亮屏。'}
           </p>
           <button className="text" onClick={stop}>

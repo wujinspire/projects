@@ -1,4 +1,12 @@
-import { ChevronRight, Maximize, Pause, Volume2, VolumeX, Zap } from 'lucide-react'
+import {
+  ChevronRight,
+  Maximize,
+  Pause,
+  PictureInPicture2,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { coach, pictogram } from './coach'
@@ -17,6 +25,7 @@ type Props = {
   demo: boolean
   pause: () => void
   audio: HTMLAudioElement
+  mirror?: { visible: boolean; toggle: () => void }
 }
 
 const rating = (value: number) => (value > 0.8 ? 'ok' : value > 0.5 ? 'fair' : 'bad')
@@ -40,7 +49,6 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
   useEffect(() => {
     const canvas = ref.current!
     const c = canvas.getContext('2d')!
-    const stacked = window.matchMedia('(max-aspect-ratio: 3/4)')
     let id = 0
     function draw() {
       id = requestAnimationFrame(draw)
@@ -56,7 +64,7 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
       const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
       c.clearRect(0, 0, w, h)
       c.save()
-      const scale = Math.min(h / 624, w / (stacked.matches ? 678 : 1170))
+      const scale = Math.min(h / 624, w / 650)
       c.translate(w / 2, h * 0.54 + scale * 222)
       c.scale(scale, scale)
       c.fillStyle = '#1d0d46a0'
@@ -99,7 +107,7 @@ export function Parts({ values }: { values?: number[] }) {
   )
 }
 
-export function Stage({ track, judge, time, frame, practice, demo, pause, audio }: Props) {
+export function Stage({ track, judge, time, frame, practice, demo, pause, audio, mirror }: Props) {
   const [muted, setMuted] = useState(audio.muted)
   const period = 60 / track.bpm
   const next = judge.cues.findIndex((cue) => cue.time > time - 0.18)
@@ -128,6 +136,19 @@ export function Stage({ track, judge, time, frame, practice, demo, pause, audio 
             {clock(time)} / {clock(track.duration)}
           </span>
         </div>
+        {mirror && (
+          <button
+            className="circle mirror-switch"
+            title={mirror.visible ? '隐藏小窗 (M)' : '显示小窗 (M)'}
+            aria-label={mirror.visible ? '隐藏小窗' : '显示小窗'}
+            aria-keyshortcuts="M"
+            aria-pressed={mirror.visible}
+            onClick={mirror.toggle}
+          >
+            <PictureInPicture2 />
+            <span>小窗</span>
+          </button>
+        )}
         <button
           className="circle audio"
           onClick={() => {

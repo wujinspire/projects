@@ -8,12 +8,17 @@ export function connect(
   onStatus: (message: string) => void,
   receive?: Capture,
   control?: (action: string) => void,
-  preview?: (image: string) => void,
+  preview?: (image: string | null) => void,
 ) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] })
   const controller = new AbortController()
   const { signal } = controller
   const channel = pc.createDataChannel('dance', { negotiated: true, id: 0 })
+  const mirror = pc.createDataChannel('mirror', {
+    negotiated: true,
+    id: 1,
+    maxRetransmits: 0,
+  })
   let rtt = 0
   let ping = 0
   const timeout = window.setTimeout(() => close('配对已超时，请重新扫码'), 110_000)
@@ -23,6 +28,7 @@ export function connect(
     controller.abort()
     clearInterval(ping)
     clearTimeout(timeout)
+    mirror.close()
     channel.close()
     pc.close()
     if (message) onStatus(message)
@@ -32,6 +38,15 @@ export function connect(
     if (channel.readyState !== 'open') return
     if (channel.bufferedAmount >= 32000 && !('action' in data)) return
     channel.send(JSON.stringify(data))
+  }
+
+  function sendPreview(image: string) {
+    if (mirror.readyState !== 'open' || mirror.bufferedAmount || channel.bufferedAmount) return
+    if (image.length < 60_000) mirror.send(image)
+  }
+
+  mirror.onmessage = ({ data }) => {
+    if (typeof data === 'string' && data.startsWith('data:image/jpeg;base64,')) preview?.(data)
   }
 
   channel.onopen = () => {
@@ -44,10 +59,8 @@ export function connect(
     if (msg.ping) send({ pong: msg.ping })
     if (msg.pong) rtt = performance.now() - msg.pong
     if (msg.frame) receive?.(msg.frame, msg.latency + rtt / 2)
-    if (typeof msg.preview === 'string' && msg.preview.startsWith('data:image/jpeg;base64,')) {
-      preview?.(msg.preview)
-    }
-    if (msg.action === 'hide-preview') preview?.('')
+    if (msg.action === 'preview-on') preview?.('')
+    if (msg.action === 'preview-off') preview?.(null)
     if (msg.action) control?.(msg.action)
   }
   channel.onclose = () => close('连接已断开，请重新扫码')
@@ -84,5 +97,5 @@ export function connect(
   }
 
   pair().catch(() => close('配对失败，请确认在同一 Wi-Fi 下重试'))
-  return { send, close }
+  return { send, sendPreview, close }
 }
