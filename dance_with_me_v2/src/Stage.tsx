@@ -5,6 +5,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Rewind,
   Volume2,
   VolumeX,
   Zap,
@@ -124,6 +125,31 @@ export function Parts({ values, pose }: { values?: number[]; pose?: Pose | null 
   )
 }
 
+export function SpeedPicker({ audio }: { audio: HTMLAudioElement }) {
+  const [speed, setSpeed] = useState(audio.playbackRate)
+  useEffect(() => {
+    const update = () => setSpeed(audio.playbackRate)
+    update()
+    audio.addEventListener('ratechange', update)
+    return () => audio.removeEventListener('ratechange', update)
+  }, [audio])
+  return (
+    <div role="group" aria-label="练习速度">
+      {[0.5, 0.75, 1].map((rate) => (
+        <button
+          key={rate}
+          aria-pressed={speed === rate}
+          onClick={() => {
+            audio.playbackRate = rate
+          }}
+        >
+          {rate}×
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Stage({
   track,
   judge,
@@ -153,6 +179,7 @@ export function Stage({
       ? '隐藏小窗'
       : '显示小窗'
   const period = 60 / track.bpm
+  const free = practice && !drill
   const cues = drill
     ? judge.cues.filter((cue) => cue.time >= drill.start - 0.001 && cue.time < drill.end - 0.001)
     : judge.cues
@@ -184,9 +211,24 @@ export function Stage({
           </small>
         </div>
         <div className="progress">
-          <div>
-            <i style={{ width: clamp(progress) * 100 + '%' }} />
-          </div>
+          {free ? (
+            <input
+              type="range"
+              aria-label="练习进度"
+              aria-valuetext={clock(time)}
+              min={0}
+              max={track.duration}
+              step={0.1}
+              value={time}
+              onChange={(e) => {
+                audio.currentTime = +e.target.value
+              }}
+            />
+          ) : (
+            <div>
+              <i style={{ width: clamp(progress) * 100 + '%' }} />
+            </div>
+          )}
           <span>
             {drill
               ? clock(drill.start) + ' – ' + clock(drill.end)
@@ -233,6 +275,20 @@ export function Stage({
           {drill?.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
         </button>
       </div>
+      {free && (
+        <aside className="drill-controls">
+          <strong>练习速度</strong>
+          <SpeedPicker audio={audio} />
+          <button
+            className="secondary"
+            onClick={() => {
+              audio.currentTime = Math.max(0, audio.currentTime - period * 8)
+            }}
+          >
+            <Rewind /> 回退八拍
+          </button>
+        </aside>
+      )}
       {!practice && (
         <aside className="score">
           <div className="total">{String(judge.score).padStart(5, '0')}</div>

@@ -193,7 +193,8 @@ export function Session({ initial, track, select, exit }: Props) {
   }
 
   function finish() {
-    judge.advance(Infinity)
+    if (practice) audio.current!.playbackRate = 1
+    else judge.advance(Infinity)
     phone.peer.current?.send({ action: 'done', score: judge.score, song: track.id })
     if (!demo && !practice && judge.score > best(track)) {
       localStorage.setItem('best-' + track.id, String(judge.score))
@@ -210,7 +211,7 @@ export function Session({ initial, track, select, exit }: Props) {
     function update() {
       handle = requestAnimationFrame(update)
       const t = player.currentTime
-      if (t - prior < 0.025) return
+      if (Math.abs(t - prior) < 0.025) return
       prior = t
       setTime(t)
       if (demo) {
@@ -245,7 +246,9 @@ export function Session({ initial, track, select, exit }: Props) {
 
   return (
     <main
-      className={'game center ' + state + (inset ? ' with-mirror' : '')}
+      className={
+        'game center ' + state + (inset ? ' with-mirror' : '') + (practice ? ' training' : '')
+      }
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
       <audio

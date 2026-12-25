@@ -6,7 +6,7 @@ import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
 import { empty } from './score'
 import type { Judge } from './score'
-import { Stage } from './Stage'
+import { SpeedPicker, Stage } from './Stage'
 import { CameraView, useCamera } from './vision'
 
 type Props = {
@@ -23,7 +23,6 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
   const [time, setTime] = useState(start)
   const [round, setRound] = useState(1)
   const [paused, setPaused] = useState(false)
-  const [speed, setSpeed] = useState(0.75)
   const [showSelf, setShowSelf] = useState(false)
   const cam = useCamera(showSelf)
 
@@ -74,7 +73,7 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
   return (
     <dialog
       ref={dialog}
-      className={'drill game center playing' + (showSelf ? ' with-mirror' : '')}
+      className={'drill game center playing training' + (showSelf ? ' with-mirror' : '')}
       aria-label="分段练习"
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
       onClose={close}
@@ -99,20 +98,7 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
       />
       <aside className="drill-controls">
         <strong>{paused ? '已暂停' : '第 ' + round + ' 遍'}</strong>
-        <div role="group" aria-label="练习速度">
-          {[0.5, 0.75, 1].map((rate) => (
-            <button
-              key={rate}
-              aria-pressed={speed === rate}
-              onClick={() => {
-                audio.playbackRate = rate
-                setSpeed(rate)
-              }}
-            >
-              {rate}×
-            </button>
-          ))}
-        </div>
+        <SpeedPicker audio={audio} />
         <button className="secondary" onClick={() => dialog.current?.close()}>
           <ArrowLeft /> 返回复盘
         </button>
