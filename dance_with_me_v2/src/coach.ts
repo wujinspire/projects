@@ -15,8 +15,14 @@ const palettes: Palette[] = [
   ['#bdfb4a', '#609f0d', '#f4ffab', '#ff7822'],
 ]
 
+const shapes = new Map<string, Path2D>()
+
 function path(c: Pen, d: string, fill: string | CanvasGradient, border = 0, color = ink) {
-  const line = new Path2D(d)
+  let line = shapes.get(d)
+  if (!line) {
+    line = new Path2D(d)
+    shapes.set(d, line)
+  }
   c.fillStyle = fill
   c.fill(line)
   if (border) {

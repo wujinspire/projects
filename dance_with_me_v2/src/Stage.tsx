@@ -63,15 +63,18 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
     const canvas = ref.current!
     const c = canvas.getContext('2d')!
     let id = 0
+    let lastDraw = -1
     function draw() {
       id = requestAnimationFrame(draw)
       const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))
       const h = Math.round(canvas.clientHeight * Math.min(devicePixelRatio, 2))
+      const t = audio.currentTime
+      if (t === lastDraw && canvas.width === w && canvas.height === h) return
+      lastDraw = t
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
       }
-      const t = audio.currentTime
       const beat = ((t - track.offset) * track.bpm) / 60
       const i = judge.cues.findIndex((cue) => cue.time > t)
       const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
