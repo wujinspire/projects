@@ -1,7 +1,7 @@
 import { ArrowLeft, Camera } from 'lucide-react'
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
-import { stage } from './catalog'
+import { playMusic, stage } from './catalog'
 import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
 import type { Command } from './pair'
@@ -40,7 +40,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
   const visible = canMirror && showSelf
 
   function check(frame: Frame, latency: number) {
-    if (audio.paused || audio.seeking || latency >= 500) return
+    if (audio.paused || audio.seeking || audio.readyState < 3 || latency >= 500) return
     const t = captureTime(audio, latency + displayDelay)
     if (!attempt.current && t < cue.time + windowSec) attempt.current = new Judge([cue])
     const current = attempt.current
@@ -89,7 +89,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
   }
 
   function toggle() {
-    if (audio.paused) void audio.play().catch(() => setPaused(true))
+    if (audio.paused) void playMusic(audio, true).catch(() => setPaused(true))
     else audio.pause()
   }
 
@@ -106,7 +106,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
     document.addEventListener('visibilitychange', hide)
     audio.playbackRate = 0.75
     audio.currentTime = start
-    void audio.play().catch(pause)
+    void playMusic(audio).catch(pause)
     let id = 0
     let previous = -1
     function tick() {

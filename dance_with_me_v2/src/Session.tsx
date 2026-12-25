@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
-import { best, clock, music, songs, stage } from './catalog'
+import { best, clock, music, playMusic, songs, stage } from './catalog'
 import { captureTime, empty, guidance, handsUp, Judge } from './score'
 import type { Frame } from './score'
 import { Review } from './Review'
@@ -88,7 +88,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
     last.current = now
     setFrame(frame)
-    if (state === 'playing') {
+    if (state === 'playing' && audio.current!.readyState >= 3) {
       const sampleTime = captureTime(audio.current!, latency)
       if (sampleTime < lastSample.current) return
       lastSample.current = sampleTime
@@ -172,7 +172,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     change(next)
     setState('playing')
     phone.peer.current?.send({ action: 'playing' })
-    player.play().catch((e) => {
+    playMusic(player, !!error).catch((e) => {
       if (e.name === 'AbortError') return
       phone.peer.current?.send({ action: 'paused' })
       setError(
@@ -195,6 +195,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   function seek(seconds: number) {
     audio.current!.currentTime = seconds
     setTime(seconds)
+  }
+
+  function musicFailed() {
+    pause()
+    setError('音乐加载中断，请检查网络后点「继续」重试。')
   }
 
   function interrupt() {
@@ -241,10 +246,15 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     const player = audio.current!
     let handle = 0
     let prior = -1
+    let progressed = performance.now()
     function update() {
       handle = requestAnimationFrame(update)
       const t = player.currentTime
-      if (Math.abs(t - prior) < 0.025) return
+      if (Math.abs(t - prior) < 0.025) {
+        if (!player.ended && performance.now() - progressed > 8000) musicFailed()
+        return
+      }
+      progressed = performance.now()
       prior = t
       setTime(t)
       if (demo) {
@@ -292,6 +302,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
         ref={audio}
         preload="auto"
         src={music(track)}
+        onError={state === 'playing' ? musicFailed : undefined}
         onEnded={state === 'playing' ? finish : undefined}
       />
       <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>

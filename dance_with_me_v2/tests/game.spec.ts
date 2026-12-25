@@ -133,6 +133,68 @@ test('Preview, save and remove a favorite across reloads', async ({ page }) => {
   await expect(page.locator('[aria-pressed]')).toHaveCount(0)
 })
 
+test('Retrying after a music outage recovers the preview and the full player', async ({ page }) => {
+  let offline = true
+  await page.route('**/music/01.mp3', (route) =>
+    offline ? route.fulfill({ status: 503 }) : route.continue(),
+  )
+  await button(page, '试听').click()
+  await expect(page.getByRole('alert')).toContainText('试听加载失败')
+  offline = false
+  await button(page, '试听').click()
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(0.1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  offline = true
+  await button(page, '开始跳舞').click()
+  await button(page, '自由练习').click()
+  await expect(page.getByRole('alert')).toContainText('音乐')
+  offline = false
+  await button(page, '继续').click()
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(0.1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('A stalled song resumes at the same beat with its score intact', async ({ page }) => {
+  const data = readFileSync('public/music/01.mp3')
+  const chunk = data.subarray(0, 172_000)
+  let resume!: () => void
+  const stalled = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  let online = false
+  await page.route('**/music/01.mp3', async (route) => {
+    if (online) return route.continue()
+    if (route.request().headers().range !== 'bytes=0-') {
+      await stalled
+      return route.abort()
+    }
+    return route.fulfill({
+      status: 206,
+      headers: {
+        'Content-Range': 'bytes 0-' + (chunk.length - 1) + '/' + data.length,
+        'Accept-Ranges': 'bytes',
+        'Content-Type': 'audio/mpeg',
+      },
+      body: chunk,
+    })
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, '模拟跟跳').click()
+  await expectScore(page)
+  const score = page.locator('.total')
+  await expect(page.getByText('2 连击')).toBeVisible()
+  const points = await score.innerText()
+  await expect(page.getByRole('alert')).toContainText('音乐加载中断')
+  const before = await currentTime(page)
+  expect(before).toBeGreaterThan(5)
+  online = true
+  await button(page, '继续').click()
+  resume()
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 0.1)
+  await expect(page.getByText('3 连击')).toBeVisible()
+  expect(Number(await score.innerText())).toBeGreaterThan(Number(points))
+})
+
 test('A song link selects the right page and next follows the filtered list', async ({ page }) => {
   const hero = page.getByRole('heading', { level: 1 })
   await page.goto('/?song=50')

@@ -10,3 +10,13 @@ export const stage = (song: Track) => '/art/stage' + song.stage + '.webp'
 export const best = (song: Track) => Number(localStorage.getItem('best-' + song.id) || 0)
 export const clock = (seconds: number) =>
   Math.floor(seconds / 60) + ':' + code(Math.floor(seconds % 60))
+
+export function playMusic(audio: HTMLAudioElement, retry = false) {
+  if (audio.error || (retry && audio.readyState < audio.HAVE_FUTURE_DATA)) {
+    const { currentTime, playbackRate } = audio
+    audio.load()
+    audio.currentTime = currentTime
+    audio.playbackRate = playbackRate
+  }
+  return audio.play()
+}

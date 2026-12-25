@@ -21,7 +21,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import type { Track } from './dance'
-import { artwork, best, clock, levels, music, songs } from './catalog'
+import { artwork, best, clock, levels, music, playMusic, songs } from './catalog'
 import { Session } from './Session'
 
 const pageSize = 10
@@ -207,10 +207,14 @@ export function Library() {
             <button
               className="secondary"
               onClick={() => {
-                if (listening) audio.current!.pause()
+                const player = audio.current!
+                if (listening) player.pause()
                 else {
-                  audio.current!.volume = song.volume
-                  audio.current!.play().catch(() => setError('试听加载失败，请检查网络'))
+                  setError('')
+                  player.volume = song.volume
+                  playMusic(player, !player.paused).catch((e) => {
+                    if (e.name !== 'AbortError') setError('试听加载失败，请检查网络后重试')
+                  })
                 }
               }}
             >
