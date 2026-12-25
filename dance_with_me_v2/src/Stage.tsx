@@ -344,7 +344,7 @@ export function Stage({
       </div>
       {!drill && beats > 0 && (
         <div className="count" key={Math.ceil(beats)}>
-          {beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
+          {!audio.readyState ? '正在加载音乐…' : beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
         </div>
       )}
       {beats <= 0 && !practice && !demo && hint && <div className="warning">{hint}</div>}

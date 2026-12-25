@@ -172,7 +172,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     change(next)
     setState('playing')
     phone.peer.current?.send({ action: 'playing' })
-    playMusic(player, !!error).catch((e) => {
+    play(!!error)
+  }
+
+  function play(retry: boolean) {
+    playMusic(audio.current!, retry).catch((e) => {
       if (e.name === 'AbortError') return
       phone.peer.current?.send({ action: 'paused' })
       setError(
@@ -247,11 +251,17 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     let handle = 0
     let prior = -1
     let progressed = performance.now()
+    let retried = false
     function update() {
       handle = requestAnimationFrame(update)
       const t = player.currentTime
       if (Math.abs(t - prior) < 0.025) {
-        if (!player.ended && performance.now() - progressed > 8000) musicFailed()
+        const idle = performance.now() - progressed
+        if (!retried && t === 0 && !player.readyState && !player.paused && idle > 4000) {
+          retried = true
+          progressed = performance.now()
+          play(true)
+        } else if (!player.ended && idle > 8000) musicFailed()
         return
       }
       progressed = performance.now()

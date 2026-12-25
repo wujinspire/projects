@@ -154,6 +154,32 @@ test('Retrying after a music outage recovers the preview and the full player', a
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('A stalled first audio request retries without another tap or a speed reset', async ({
+  page,
+}) => {
+  let requests = 0
+  let release!: () => void
+  const stalled = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/music/01.mp3', async (route) => {
+    if (++requests === 1) {
+      await stalled
+      return route.abort()
+    }
+    release()
+    return route.continue()
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, '自由练习').click()
+  await expect(page.getByText('正在加载音乐…')).toBeVisible()
+  await button(page, '0.5×').click()
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(0.1)
+  expect(requests).toBeGreaterThan(1)
+  await expect(player(page)).toHaveJSProperty('playbackRate', 0.5)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('A stalled song resumes at the same beat with its score intact', async ({ page }) => {
   const data = readFileSync('public/music/01.mp3')
   const chunk = data.subarray(0, 172_000)
