@@ -41,38 +41,38 @@ a {color:var(--gold);text-underline-offset:3px}
 [hidden] {display:none!important}
 .frame {width:min(1120px,93%);margin:auto}
 header {border-bottom:1px solid var(--line);background:#10141299}
-nav,.brand,#modes,.outline,.primary,.heading,footer,.sheet-nav,#buttons {
+
+nav,.brand,.outline,.primary,.heading,footer,.sheet-nav,#buttons,#tally {
   display:flex;align-items:center;
 }
-nav {height:78px;justify-content:space-between;position:relative}
+nav {height:70px;gap:25px}
 .brand {font-size:21px;font-weight:650;letter-spacing:.06em;gap:10px;white-space:nowrap}
 .brand svg {color:var(--gold)}
-#modes {position:absolute;left:50%;transform:translateX(-50%);border-radius:13px;
-  background:#090e0c;border:1px solid var(--line);padding:4px}
-#modes button {padding:8px 24px;border-radius:9px;color:var(--muted);font-size:14px;font-weight:550}
-#modes [aria-pressed=true] {background:#2e3833;color:var(--light);box-shadow:inset 0 0 1.5px #ffffff50}
+#tally {margin-left:auto;font-size:14px;color:var(--muted);gap:20px}
+#tally b {color:var(--light);font-weight:610;margin-left:5px}
+#tally span+span {border-left:1px solid var(--line);padding-left:20px}
 .outline,.primary {justify-content:center;gap:9px;line-height:1.4;border-radius:11px;font-weight:560}
 .outline {border:1px solid #ffffff25;background:#ffffff03}
 #ranks {padding:10px 15px;font-size:14px}
 #ranks svg {color:var(--gold)}
-.heading {margin:34px 0 21px;gap:19px}
+
+.heading {margin:25px 0 17px;gap:19px}
 #sequence {font-size:29px;color:var(--gold);font-family:Georgia,serif;letter-spacing:-.03em;
   padding-right:20px;border-right:1px solid #ffffff30;white-space:nowrap}
-#counter {margin-left:auto;white-space:nowrap;color:var(--muted);font-size:14px;
-  display:flex;align-items:center;gap:4px;min-height:36px}
-#counter svg {color:var(--gold)}
-#progress {height:3px;background:#ffffff10;position:relative;border-radius:3px;margin-bottom:22px}
-#progress div {position:absolute;height:100%;background:var(--gold);border-radius:3px;transition:width .3s}
-.desk {display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:18px}
+#counter {margin-left:auto;white-space:nowrap;color:var(--muted);font-size:14px}
+#progress {height:3px;background:#ffffff10;border-radius:3px;margin-bottom:19px}
+#progress div {height:100%;background:var(--gold);border-radius:3px;transition:width .3s}
+.desk {
+  --felt:clamp(294px,40svh,380px);
+  display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:18px;
+}
 .left,.right,#value {
   border:1px solid var(--line);border-radius:var(--radius);background:#1a201d;min-width:0;
 }
-.left,.right {display:flex;flex-direction:column}
-.left {overflow:hidden}
+.left {overflow:hidden;align-self:start;position:sticky;top:12px;z-index:1}
 .room {
-  --cw:clamp(50px,5.5vw,69px);
-  --boardw:clamp(45px,4.7vw,59px);
-  height:clamp(333px,43vh,390px);min-height:337px;position:relative;isolation:isolate;flex:1;
+  --cw:50px;--boardw:44px;
+  height:var(--felt);position:relative;isolation:isolate;
   background:radial-gradient(ellipse at center,#244236 2%,#1b2b25 54%,#131b17 95%);
 }
 #street,#stack {position:absolute;top:18px;font-size:13px;z-index:3}
@@ -115,6 +115,7 @@ nav {height:78px;justify-content:space-between;position:relative}
   border-radius:9%;overflow:hidden}
 .card {filter:drop-shadow(0 3px 2px #0004)}
 #board .card,#board .blank {width:var(--boardw)}
+#board > :nth-child(n+4) {margin-left:5px}
 .blank {border:1px solid #d4f7df42;background:#00261916}
 #opponents,.hero {position:absolute;left:50%;transform:translateX(-50%);display:flex;
   align-items:center;justify-content:center;white-space:nowrap}
@@ -138,48 +139,95 @@ nav {height:78px;justify-content:space-between;position:relative}
 #hole .card:first-child {transform:rotate(-5deg) translateX(3px)}
 #hole .card:last-child {transform:rotate(5deg) translateX(-3px)}
 #history {
-  background:#171e1b;border-top:1px solid var(--line);padding:15px 24px;
-  display:flex;justify-content:center;flex-direction:column;gap:9px;min-height:102px;
+  --row:34px;--pad:15px;
+  background:#171e1b;border-top:1px solid var(--line);padding:14px 12px 13px;
 }
-.line {font-size:14px;display:grid;line-height:1.52;grid-template-columns:53px 1fr;color:#d9e0db}
-.line span {color:var(--muted)}
-.line:last-child span {color:var(--gold)}
-.line:last-child {color:#fff}
-.line em {font-style:normal;color:#7a8a80;margin:0 8px}
-.right {padding:26px 28px 24px;background:linear-gradient(140deg,#202824,#191e1c)}
-#brief {font-size:16px;font-weight:500;line-height:1.7}
-.flag {display:flex;align-items:center;gap:9px;font-size:12px;
-  font-weight:580;color:var(--muted);margin-bottom:9px}
-.flag:before {content:"";display:inline-block;width:7px;height:7px;background:var(--gold);
-  border-radius:50%;box-shadow:0 0 7px #ecca7f43}
-#decision {flex:1;display:flex;flex-direction:column}
-.answer {
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  background:#63dda810;border:1px solid #77deac35;border-radius:13px;
-  margin:19px 0 18px;padding:15px 17px;color:var(--teal);
+.route-head {display:flex;align-items:center;justify-content:space-between;
+  font-size:12px;color:var(--muted);padding:0 var(--pad) 8px}
+.route-head h2 {font-size:14px;color:var(--light);font-weight:600}
+#route {padding:0;margin:0;list-style:none}
+.line {
+  display:grid;grid-template-columns:60px 104px 1fr auto;align-items:center;
+  min-height:var(--row);font-size:14px;padding:0 var(--pad);line-height:1.5;
+  border-radius:8px;color:#e2ebe5;
 }
-.answer strong {font-size:23px;line-height:1.4;letter-spacing:.01em}
-.answer span {display:flex;align-items:center;gap:6px;font-size:13px;font-weight:550;white-space:nowrap}
-.answer .incorrect {color:var(--red)}
-.tip+.tip {margin-top:14px}
-.tip h3 {display:flex;align-items:center;gap:6px;margin-bottom:4px;color:var(--teal);
+.round {position:relative;padding-left:17px;color:#bcc9c0}
+.round:before,.round:after {content:"";position:absolute;background:#43564b;left:3px}
+.round:before {width:1px;height:var(--row);top:50%}
+.line:last-child .round:before {display:none}
+.round:after {width:7px;height:7px;border-radius:50%;left:0;top:calc(50% - 3.5px)}
+.mini {display:flex;gap:3px}
+.mini span {
+  display:inline-flex;align-items:center;justify-content:center;gap:1px;
+  background:#e4e9df;color:#172324;font:bold 13px/1 Arial,sans-serif;
+  border-radius:4px;width:27px;height:20px;
+}
+.mini .red {color:#bc272f}
+.mini svg {width:11px;height:12px}
+.line:first-child .mini span {background:#f9e2b8}
+.actions {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.actions svg {color:#819188}
+.actions b {color:var(--gold);font-weight:580}
+.start-pot {justify-self:end;margin-left:6px;color:#bfccc2}
+.line.active {background:#f2cf8d10}
+.active .round,.active .start-pot,.turn {color:var(--gold);font-weight:600}
+.active .round:after {background:var(--gold);box-shadow:0 0 0 4px #f2cf8d17}
+.future .round,.future .start-pot {color:#718177}
+.future .round:after {background:#171e1b;border:1px solid #43564b;box-sizing:border-box}
+.right {
+  padding:25px 26px 22px;display:flex;flex-direction:column;
+  background:linear-gradient(140deg,#202824,#191e1c);
+}
+#brief {font-size:16px;line-height:1.7;border-bottom:1px solid var(--line);padding-bottom:19px}
+.flag,.choice-title,#decision h2,.option,.option b,.hint {display:flex;align-items:center}
+.flag {gap:8px;font-size:13px;font-weight:600;color:var(--gold);margin-bottom:8px}
+.flag small {font-size:12px;font-weight:400;color:var(--muted);margin-left:auto}
+#decision {flex:1}
+#decision:not(.graded) {display:flex;flex-direction:column;justify-content:center}
+.choice-title {justify-content:space-between;gap:10px;margin:23px 0 16px}
+#decision h2 {font-size:21px;gap:7px}
+.choice-title small {font-size:13px;color:var(--muted);white-space:nowrap}
+.options {display:grid;gap:12px}
+.option {
+  border:1px solid #ffffff29;background:#ffffff05;gap:13px;
+  text-align:left;padding:0 16px;border-radius:12px;font-size:17px;
+  font-weight:590;min-height:70px;width:100%;
+}
+.option b {
+  justify-content:center;flex-shrink:0;width:28px;height:28px;
+  font:600 14px/1 Arial,sans-serif;border:1px solid #ffffff18;
+  border-radius:7px;color:#e0ece5;background:#ffffff0a;
+}
+.hint {margin-left:auto;gap:12px;font-size:14px;color:#c2d0c7;font-weight:400}
+.hint svg {color:var(--gold)}
+.choices:has(> :nth-child(3)) button {min-height:55px}
+.choices:has(> :nth-child(4)) button {min-height:48px}
+.graded .choice-title {margin:15px 0 10px}
+#decision.graded h2 {font-size:17px}
+.graded .options {gap:6px}
+.graded .option {
+  gap:10px;min-height:39px;font-size:15px;padding:7px 11px;border-radius:9px;
+  background:none;border-color:var(--line);color:#c2cdc5;
+}
+.graded .option.selected {background:#ff85660b;border-color:#f49a833d;color:var(--red)}
+.graded .option.best {background:#76e1b70c;border-color:#76e1b747;color:var(--teal)}
+.graded .option span {display:flex;align-items:center;gap:5px}
+.graded .option small {font-size:12px;font-weight:470}
+.graded .option strong {margin-left:auto;white-space:nowrap;font-size:14px}
+.tip {margin-top:14px}
+.tip h3 {display:flex;align-items:center;gap:6px;margin-bottom:3px;color:var(--teal);
   font-size:13px;font-weight:590}
 .tip.bad h3 {color:var(--red)}
-.tip p {font-size:15px;line-height:1.65;color:#e5e9e4}
-.limit {margin-top:14px;padding-top:13px;border-top:1px solid var(--line);font-size:13px;
-  color:var(--muted);line-height:1.65}
-#buttons {margin-top:23px;gap:11px}
-#buttons button {height:49px}
-#prev {width:51px}
-.primary {padding:13px 19px;border:1px solid #ffe0aa66;background:var(--gold);color:#242118;
+.tip p {font-size:15px;line-height:1.6;color:#e5e9e4}
+.limit {margin-top:13px;padding-top:11px;border-top:1px solid var(--line);font-size:13px;
+  color:#b0beb5;line-height:1.6}
+#buttons {margin-top:20px;gap:10px}
+#buttons button {height:45px;padding-inline:14px;font-size:14px}
+#help {margin-left:auto;color:var(--muted);font-size:13px}
+#buttons #prev {gap:5px}
+#buttons #next {font-size:16px;flex:1}
+.primary {padding:12px 19px;border:1px solid #ffe0aa66;background:var(--gold);color:#242118;
   font-weight:650;font-size:16px}
-#next {flex:1}
-.test-prompt {font-size:22px;font-weight:640;margin:26px 0 16px}
-.option {border:1px solid #ffffff24;background:#ffffff04;display:flex;align-items:center;
-  gap:14px;text-align:left;padding:14px 15px;border-radius:12px;font-weight:570}
-.option+.option {margin-top:10px}
-.option b {font-weight:500;border-radius:6px;background:#ffffff10;font-size:13px;
-  padding:5px 9px;color:#e0ece5}
 #value {
   text-align:left;width:100%;margin-top:17px;
   display:grid;align-items:center;grid-template-columns:auto 1fr auto 1fr auto 1fr auto;
@@ -190,14 +238,14 @@ nav {height:78px;justify-content:space-between;position:relative}
 .metric {display:grid;grid-template-columns:auto 1fr;gap:9px 12px;align-items:baseline;font-size:13px;
   color:var(--muted);white-space:nowrap}
 .metric b {font-size:16px;text-align:right;color:var(--light)}
-.metric:last-of-type b {color:var(--gold)}
+.metric:nth-last-child(2) b {color:var(--gold)}
 .bar {display:block;height:5px;grid-column:1/-1;background:#ffffff13;border-radius:6px}
 .bar i {display:block;background:var(--color,var(--gold));height:100%;
   border-radius:6px;box-shadow:0 0 8px color-mix(in srgb,var(--color,var(--gold)) 48%,transparent)}
 .math {font-size:19px;color:#929f97}
 .evidence {display:flex;align-items:center;font-size:13px;gap:4px;color:var(--gold)}
-.touch-note {display:none}
-footer {font-size:12px;color:#89958e;justify-content:space-between;padding:17px 2px 24px}
+
+footer {font-size:12px;color:#96a399;justify-content:space-between;padding:16px 2px 24px}
 dialog {background:#1b211e;border:1px solid #ffffff24;border-radius:22px;color:var(--light);
   width:min(640px,95%);max-height:88svh;overflow:hidden;padding:0;box-shadow:0 22px 70px #0009}
 dialog[open] {display:flex;flex-direction:column}
@@ -237,57 +285,105 @@ h2 {font-size:21px}
 .controls {display:flex;gap:10px;margin:23px 0}
 .controls .outline {padding:12px 19px}
 .retry {margin:14px 0 6px;padding:10px 14px;color:var(--gold)}
+.controls .retry {margin:0}
 @media (hover:hover) {
-  .outline:not(:disabled):hover,.option:hover,#value:hover {background:#26302a;border-color:#e8c8946b}
+  .outline:not(:disabled):hover,#value:hover {background:#26302a;border-color:#e8c8946b}
+  button.option:hover {background:#f2cf8d0b;border-color:#e8c894a8}
+  .option:hover b {background:var(--gold);color:var(--base)}
   .primary:not(:disabled):hover {background:#ffe1a8}
-  .points:hover,#close:hover,#modes button[aria-pressed=false]:hover {background:#ffffff0b}
+  .points:hover,#close:hover {background:#ffffff0b}
 }
-@media (max-height:850px) and (min-width:801px) {
-  nav {height:64px}
-  .heading {margin:21px 0 16px}
-  #progress {margin-bottom:16px}
-  .room {min-height:311px}
-  .right {padding:21px 24px}
-  #value {margin-top:14px;padding:17px 22px}
-  #history {padding:13px 22px;gap:6px;min-height:83px}
-  .answer {margin:14px 0;padding:13px 16px}
-  .tip+.tip,.limit {margin-top:11px}
-  #buttons {margin-top:17px}
-  footer {padding:13px 1px}
+@supports (width:1cqh) {
+  .room {container-type:size;--cw:min(16cqh,6vw,70px);--boardw:min(14.4cqh,5.5vw,60px)}
+  .hero {bottom:2.5%}
+  #board {top:53%}
 }
-@media (max-width:1000px) {
-  .desk {grid-template-columns:1.1fr 1fr;gap:13px}
-  .right {padding:20px}
-  #value {gap:15px;padding:17px}
+@media (min-width:801px) and (max-height:830px) {
+  nav {height:61px}
+  .heading {margin:17px 0 13px}
+  #progress {margin-bottom:14px}
+  .right {padding:19px 22px}
+  #history {--row:30px;padding:11px 10px 10px}
+  .route-head {padding-bottom:6px}
+  #brief {padding-bottom:14px}
+  .choice-title {margin:19px 0 13px}
+  .tip,.limit {margin-top:10px}
+  .tip p {line-height:1.55}
+  .limit {padding-top:9px}
+  #buttons {margin-top:16px}
+  #value {margin-top:14px;padding:14px 21px}
+  footer {padding:12px 1px}
+}
+@media (max-height:510px) {
+  .left {top:calc(0px - var(--felt))}
+}
+@media (max-width:1080px) {
+  .desk {grid-template-columns:1.14fr 1fr;gap:13px}
+  .right {padding:18px}
+  #value {gap:15px;padding:16px}
   .metric {gap:9px}
-  #history {padding:14px 17px}
-  .line {font-size:13px;grid-template-columns:45px 1fr}
-  .line em {margin:0 5px}
-  #opponents {top:5%}
-  .hero {bottom:5%}
-  .answer strong {font-size:21px}
+  #history {--pad:9px}
+  .line {font-size:13px;grid-template-columns:54px 92px 1fr auto}
+  .actions {gap:2px}
+  .mini span {width:25px}
   .tip p {font-size:14px}
   #brief {font-size:15px}
+}
+@media (max-width:900px) {
+  .line {grid-template-columns:50px 80px 1fr auto;font-size:12px}
+  .mini {gap:2px}
+  .mini span {width:23px;height:18px;font-size:12px}
+  .mini svg {width:10px}
+  #buttons button {padding-inline:10px}
+  .option {font-size:16px}
+  .hint {font-size:13px;gap:7px}
+  .graded .option {font-size:14px;gap:6px}
+}
+@media (min-width:801px) and (max-width:845px) {
+  .line {grid-template-columns:45px 71px 1fr auto}
+  .actions {gap:0}
+  .actions svg {width:11px}
+  .mini span {width:21px}
+  #history {--pad:6px}
 }
 @media (max-width:800px) {
   .frame {width:min(94%,610px)}
   :root {--radius:17px}
-  nav {height:63px}
+  nav {height:58px;gap:17px}
   .brand {font-size:18px;gap:6px}
   .brand svg {width:30px;height:30px}
   #ranks {padding:8px 10px;gap:6px;font-size:13px}
-  #modes {padding:3px;border-radius:11px}
-  #modes button {font-size:13px;padding:7px 15px}
-  .desk {display:flex;flex-direction:column;gap:12px}
-  .heading {margin:20px 0 14px;gap:12px}
+  #tally {gap:10px;font-size:13px}
+  #tally span+span {padding-left:10px}
+  .desk {--felt:282px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y pinch-zoom}
+  .heading {margin:16px 0 11px;gap:12px}
   h1 {font-size:22px}
   #sequence {font-size:23px;padding-right:12px}
-  #progress {margin-bottom:14px}
-  .room {flex:none;height:300px;min-height:0;--cw:54px;--boardw:48px}
+  #progress {margin-bottom:12px}
+  .left {width:100%;top:calc(0px - var(--felt) - 1px)}
+  .room {--cw:46px;--boardw:41px}
   .table {inset:12% 5% 15%}
   #opponents {top:2.5%}
-  .hero {bottom:2.5%}
-  #history {gap:5px;min-height:0;padding:13px 19px}
+  #history {--row:28px;padding:10px}
+  .route-head {padding-bottom:5px}
+  .line {font-size:13px;grid-template-columns:53px 90px 1fr auto}
+  .right {padding:18px}
+  #brief {padding-bottom:12px}
+  .flag {margin-bottom:5px}
+  .choice-title {margin:13px 0 10px}
+  #decision h2 {font-size:18px}
+  .options {gap:8px}
+  .choices {grid-template-columns:repeat(2,1fr)}
+  .choices:has(> :nth-child(3):last-child) {grid-template-columns:repeat(3,1fr);gap:6px}
+  .choices button.option {
+    flex-direction:column;justify-content:center;gap:5px;min-height:69px;
+    padding:8px 2px;font-size:16px;line-height:1.45;white-space:nowrap;
+    background:#ffffff06;border-color:#ffffff38;
+  }
+  .option b,.hint svg {display:none}
+  .hint {font-size:12px;margin:0;color:#acbcb2}
+  button.option:active {background:#f2cf8d12;border-color:var(--gold)}
+  #buttons {margin-top:14px}
   #value {position:relative;grid-template-columns:1fr auto 1fr auto 1fr;
     padding:18px;margin-top:12px;gap:14px}
   .value-label {grid-column:1/-1;display:flex;align-items:baseline;gap:9px;font-size:14px}
@@ -295,30 +391,23 @@ h2 {font-size:21px}
   .evidence {position:absolute;top:17px;right:15px}
   .metric {display:flex;flex-direction:column;gap:6px;align-items:stretch}
   .metric b {text-align:left}
-  .keys,.desktop-note {display:none}
-  .touch-note {display:inline}
-  .flag {margin-bottom:6px}
-  .answer {margin:14px 0}
-  #brief {font-size:16px}
-  #buttons {margin-top:17px}
-  .test-prompt {margin:16px 0 13px;font-size:19px}
-  .option {padding:12px 14px}
+  .keys {display:none}
   #finish {margin:25px auto}
 }
 @media (max-width:520px) {
-  .frame {width:calc(100% - 28px)}
-  nav {height:58px}
+  .frame {width:calc(100% - 24px)}
+  nav {height:51px;gap:13px}
   .brand {font-size:16px;gap:5px;letter-spacing:.01em}
-  .brand svg {width:27px;height:27px}
-  #ranks {border:0;background:none;padding:10px 0 10px 6px}
-  #modes button {padding:7px 11px}
-  #modes {left:52%}
-  #counter {font-size:12px}
-  .heading {gap:10px;margin:17px 0 13px}
-  #sequence {padding-right:10px;font-size:20px}
-  h1 {font-size:clamp(17px,4.7vw,20px)}
-  #progress {height:2px;margin-bottom:12px}
-  .room {height:247px;--boardw:clamp(36px,10.5vw,47px);--cw:45px}
+  .brand svg {width:26px;height:26px}
+  #ranks {border:0;background:none;padding:10px 0 10px 4px}
+  #tally,#counter {font-size:12px}
+  #tally b {margin-left:3px}
+  .heading {gap:9px;margin:13px 0 10px}
+  #sequence {padding-right:9px;font-size:20px}
+  h1 {font-size:clamp(17px,4.8vw,20px)}
+  #progress {height:2px;margin-bottom:11px}
+  .desk {--felt:clamp(224px,29svh,255px);gap:10px}
+  .room {--boardw:min(14.5cqh,10vw);--cw:16.5cqh}
   .table {inset:12% 3.5% 15%}
   .rail {inset:7px}
   .rail:after {inset:8px}
@@ -326,31 +415,34 @@ h2 {font-size:21px}
   .dealer {font-size:10px;width:14px;height:14px}
   .other,.hero {gap:4px}
   #opponents {gap:21px}
-  .bet-zone {top:28%}
   #pot {font-size:12px}
   #chips {transform:scale(.83)}
-  #board {gap:4px;top:55.5%}
+  #board {gap:4px}
+  #board > :nth-child(n+4) {margin-left:3px}
   #street,#stack {top:13px;font-size:11px}
   #street {left:14px}
   #stack {right:14px}
-  #history {padding:11px 15px;gap:4px}
-  .line {font-size:12px;grid-template-columns:39px 1fr}
-  .line em {margin:0 4px}
-  .right {padding:17px}
-  .flag {font-size:11px}
-  #brief {font-size:15px}
-  .answer {padding:11px 13px;margin:12px 0 14px}
-  .answer strong {font-size:20px}
-  .answer span {font-size:12px}
+  #history {--row:26px;--pad:7px;padding:8px 6px}
+  .route-head {font-size:11px;padding-bottom:4px}
+  .route-head h2 {font-size:13px}
+  .line {font-size:12px;grid-template-columns:45px 70px 1fr auto}
+  .round {padding-left:13px}
+  .actions {gap:1px}
+  .actions svg {width:11px}
+  .mini span {width:21px;height:17px;font-size:11px}
+  .mini svg {width:9px}
+  .right {padding:15px}
+  .choices:has(> :nth-child(3):last-child) button {font-size:14px}
+  #help {font-size:12px}
+  .flag,.flag small {font-size:12px}
+  #brief {line-height:1.55}
   .tip+.tip,.limit {margin-top:11px}
   .limit {padding-top:10px;font-size:12px}
   #value {gap:11px 9px;padding:15px}
   .evidence {top:15px;right:12px}
   .metric {font-size:12px}
   .metric b {font-size:15px}
-  .option {padding:10px 13px}
-  #buttons button {height:46px}
-  footer {font-size:10px;padding:14px 1px}
+  footer {font-size:11px;padding:14px 1px}
   .sheet-nav {padding:12px 15px 12px 18px}
   #sheet-content {padding:18px}
   .points {gap:12px}
@@ -359,56 +451,73 @@ h2 {font-size:21px}
   .points .entry {font-size:13px}
   .controls {flex-wrap:wrap}
 }
-@media (max-width:375px) {
-  .brand span {font-size:14px}
-  #modes button {font-size:12px;padding:7px 8px}
-  #ranks {font-size:12px;gap:4px}
-  #counter {font-size:11px}
-  .value-label small {display:none}
+@media (max-width:445px) {
+  #counter {display:none}
+  #attempted:after {content:" / " attr(data-total);color:var(--muted);font-weight:400}
+}
+@media (max-width:395px) {
+  #history {--pad:5px}
+  .line {grid-template-columns:41px 66px 1fr auto}
+  .mini span {width:19px;gap:0}
+  .actions {gap:0}
+  .actions svg {width:10px}
+  .start-pot {margin-left:3px}
+  #tally {gap:6px}
+  #tally span+span {border:0;padding:0}
   .heading {gap:7px}
   #value {gap:11px 6px}
-  #stack {max-width:53px;text-align:right}
+  .graded .option {padding-inline:8px}
+}
+@media (max-width:374px) {
+  #history {--pad:3px;padding-inline:4px}
+  .line {grid-template-columns:39px 56px 1fr auto}
+  .mini {gap:1px}
+  .mini span {width:17px;font-size:10px}
+  .actions {font-size:11px}
+  .actions svg {width:8px}
+}
+@media (max-width:360px) {
+  h1 {font-size:16px}
+  .brand {font-size:14px}
+  #ranks {font-size:12px;gap:4px}
+  #tally span+span,.value-label small {display:none}
+  .right {padding:12px}
+  .choices button.option {font-size:14px}
+  .choices:has(> :nth-child(3):last-child) button {font-size:13px}
+  .hint {font-size:11px}
+  #decision h2 {font-size:16px}
+  #decision.graded h2 {font-size:15px}
+  .choice-title {gap:5px}
+  .choice-title small {font-size:11px}
+  .graded .option span svg {display:none}
+  #buttons button {padding-inline:8px}
+}
+@media (max-width:349px) {
+  .line:nth-child(n+3) {grid-template-columns:39px 38px 1fr auto}
+  .actions {letter-spacing:-.03em;word-spacing:-.09em}
+}
+@media (max-width:520px) and (max-height:735px) {
+  .desk {--felt:209px;gap:8px}
+  nav {height:46px}
+  .heading {margin:10px 0 8px}
+  #progress {margin-bottom:8px}
+  #history {--row:23px;padding-block:7px}
+  .right {padding-block:11px}
+  #brief {font-size:14px;padding-bottom:9px}
+  .choice-title {margin:10px 0 8px}
+  .choices button.option {min-height:60px;gap:3px}
+}
+@media (max-width:520px) and (max-height:795px) {
+  .right:has(.choices > :nth-child(4)) .choice-title {display:none}
+  .choices:has(> :nth-child(4)) {margin-top:8px;gap:6px}
+  .choices:has(> :nth-child(4)) button.option {min-height:52px;padding-block:5px;gap:2px}
+}
+@media (max-width:520px) and (max-height:680px) {
+  .right:has(.choices > :nth-child(4)) .flag {display:none}
 }
 @media (prefers-reduced-motion:reduce) {
   * {transition:none!important}
 }
-@supports (width:1cqh) {
-  .room {container-type:size;--cw:min(16cqh,6vw,70px);--boardw:min(14.4cqh,5.5vw,60px)}
-  .hero {bottom:2.5%}
-  #board {top:53%}
-  @media(max-width:800px) {
-    .room {--cw:min(17cqh,54px);--boardw:min(15.5cqh,10.5vw,47px)}
-  }
-  @media(max-width:520px) {
-    .room {height:257px}
-  }
-}
-@media(max-width:800px) {
-  .desk {touch-action:pan-y pinch-zoom}
-  .limit {text-wrap:pretty}
-}
-@media(min-width:1001px) and (max-height:800px) {
-  .right {padding:19px 23px}
-  .tip p {line-height:1.55}
-  .heading {margin:19px 0 15px}
-  #progress {margin-bottom:14px}
-  #buttons button {height:46px}
-  #value {padding:15px 21px}
-  #history {padding:12px 21px;gap:5px}
-  .answer {margin:13px 0;padding:12px 15px}
-}
-
-@media(max-width:450px) {
-  .answer {padding-inline:10px}
-  .answer strong {font-size:18px;text-align:right}
-  .answer span {white-space:normal;font-size:12px}
-  .answer svg {flex-shrink:0}
-  .value-label small {font-size:11px}
-}
-@media(max-width:360px) {
-  .answer {flex-wrap:wrap;gap:4px}
-}
-
 </style>
 </head>
 <body>
@@ -425,11 +534,12 @@ h2 {font-size:21px}
       </svg>
       <span>牌桌纠错</span>
     </div>
-    <div id="modes" role="group" aria-label="练习方式">
-      <button id="read">看打法</button>
-      <button id="quiz">先自测</button>
+
+    <div id="tally">
+      <span><span id="round-name">已答</span><b id="attempted"></b></span>
+      <span>答对<b id="correct"></b></span>
     </div>
-    <button id="ranks" class="outline">
+    <button id="ranks" class="outline" aria-haspopup="dialog">
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
          stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
         <path d="M3 16V8m6.9 8V3M17 16v-5"/>
@@ -442,7 +552,7 @@ h2 {font-size:21px}
     <div class="heading">
       <div id="sequence"></div>
       <h1 id="topic" tabindex="-1"></h1>
-      <button id="counter"></button>
+      <span id="counter"></span>
     </div>
     <div id="progress" aria-hidden="true"><div></div></div>
     <div class="desk">
@@ -458,20 +568,29 @@ h2 {font-size:21px}
           <div id="opponents"></div>
           <div class="hero"><div id="hole"></div><div id="myseat"></div></div>
         </div>
-        <div id="history"></div>
+        <section id="history" aria-label="行动路线">
+          <div class="route-head">
+            <h2>行动路线</h2>
+            <span>起始底池 / BB</span>
+          </div>
+          <ol id="route"></ol>
+        </section>
       </div>
-      <div class="right">
+      <section class="right" aria-labelledby="topic">
         <div id="brief"></div>
         <div id="decision" aria-live="polite"></div>
         <div id="buttons">
-          <button id="prev" class="outline" aria-label="上一题" title="上一题（左方向键）"></button>
+          <button id="prev" class="outline" title="上一题（左方向键）"></button>
+          <span id="help">选定后查看 EV 和打法解析</span>
+          <button id="again" class="outline">重答</button>
           <button id="next" class="primary"></button>
         </div>
-      </div>
+      </section>
     </div>
     <button id="value" aria-haspopup="dialog"></button>
-    <footer><span class="desktop-note">离桌练习 · 公开牌谱与条件模拟</span><span class="touch-note">左右滑动切题</span>
-      <span class="keys">← → 切题　 1–4 作答　 空格显示答案</span>
+    <footer>
+      <span>离桌练习 · 公开牌谱与条件模拟</span>
+      <span class="keys">数字键作答　← 上一题　→ 答后继续</span>
       <span id="memory"></span>
     </footer>
   </section>
@@ -1999,22 +2118,32 @@ const byId = new Map(lessons.map(q=>[q.id,q]));
 const key = 'poker-lab-1';
 const tracks = () => (!state.retry.length ? lessons : state.retry.map(id=>byId.get(id)));
 let writable = true;
-let state = {mode:'read',id:lessons[0].id,grades:{},seen:{},retry:[],done:false,choice:null};
-try {
-  const saved = JSON.parse(localStorage.getItem(key));
-  if (saved && byId.has(saved.id) && saved.retry.every(id=>byId.has(id))) state=saved;
-} catch { writable=false }
+const state = {id:lessons[0].id,grades:{},answers:{},retry:[],done:false};
 const current = () => byId.get(state.id);
 const index = () => tracks().indexOf(current());
-const graded = q => Number.isInteger(state.grades[q.id]);
+const valid = (q,i) => Number.isInteger(i) && i>=0 && i<q.actions.length;
+const graded = q => valid(q,state.grades[q.id]);
+const answered = q => valid(q,state.answers[q.id]);
 const mistakes = () => lessons.filter(q=>graded(q) && state.grades[q.id]!==q.best);
-const revealed = () => state.mode==='read' || state.choice!==null;
+const revealed = () => answered(current());
+try {
+  const saved=JSON.parse(localStorage.getItem(key));
+  if (byId.has(saved?.id) && saved.retry?.every(id=>byId.has(id))) {
+    state.id=saved.id;
+    state.grades=saved.grades || {};
+    state.retry=saved.retry;
+    state.answers=saved.answers || {};
+    if (saved.mode==='quiz' && valid(current(),saved.choice)) {
+      state.answers[state.id]=saved.choice;
+    }
+    state.done=saved.done && tracks().every(answered);
+  }
+} catch { writable=false }
 function persist() {
   if (writable) {
     try { localStorage.setItem(key,JSON.stringify(state)) } catch { writable=false }
   }
-  const done = lessons.filter(q => state.seen[q.id]).length;
-  $('memory').textContent='已看 '+done+' / '+lessons.length+(writable?' · 本机保存':' · 仅本次');
+  $('memory').textContent=writable?'进度已保存在本机':'仅本次练习有效';
 }
 const suits = {
   s:['黑桃','M50 4C40 22 10 38 10 60C10 79 33 89 46 72Q45 86 34 96H66Q55 86 54 72C67 89 90 79 90 60C90 38 60 22 50 4Z'],
@@ -2036,6 +2165,49 @@ function card(c) {
 const cards = str => (str.match(/../g)||[]).map(card).join('');
 const seat = (pos,hero=false) => '<div class="seat">'+
   (pos==='BTN'?'<span class="dealer">D</span>':'')+(hero?'<b>你</b>':'')+pos+'</div>';
+function miniCards(str) {
+  return (str.match(/../g)||[]).map(([rank,suit])=>{
+    const red='hd'.includes(suit)?'red':'';
+    return '<span class="'+red+'">'+rank+'<svg viewBox="0 0 100 100" fill="currentColor">'+
+      '<path d="'+suits[suit][1]+'"/></svg></span>';
+  }).join('');
+}
+function streetPots(q) {
+  const pots=[1.5];
+  let pot=q.pot;
+  for (let i=q.lines.length-1;i>0;i--) {
+    const line=q.lines[i];
+    const bet=Number(line.match(/下 ([\d.]+)/)?.[1] || 0);
+    pot-=bet*(line.includes('跟注')?2:1);
+    pots[i]=Number(pot.toFixed(2));
+  }
+  return pots;
+}
+function actionLine(line,active) {
+  const parts=line.replace(/向 [\d.]+ /,'').split('|').map(text=>{
+    if (text.startsWith('轮到你') || text==='你先行动') return '<b>'+text+'</b>';
+    const label=text.replace(/^你/,'<b>你</b> ').replace('下 ','下注 ');
+    return '<span>'+label+'</span>';
+  });
+  if (active && !line.includes('轮到你') && line!=='你先行动') {
+    parts.push('<span class="turn">轮到你</span>');
+  }
+  return parts.join(icon('more',13));
+}
+function historyRows(q) {
+  const pots=streetPots(q);
+  const dealt=[q.hand,q.board.slice(0,6),q.board.slice(6,8),q.board.slice(8,10)];
+  $('route').innerHTML=rounds.map((name,i)=>{
+    const line=q.lines[i],active=i===q.lines.length-1;
+    const type=active?'active':line?'':'future';
+    const mark=active?' aria-current="step"':'';
+    const cardsTitle=i===0?'你的底牌':name;
+    return '<li class="line '+type+'"'+mark+'><span class="round">'+name+'</span>'+
+      '<span class="mini" aria-hidden="true" title="'+cardsTitle+'">'+miniCards(dealt[i])+'</span>'+
+      '<div class="actions">'+(line?actionLine(line,active):'')+'</div>'+
+      '<span class="start-pot">'+(pots[i]??'—')+'</span></li>';
+  }).join('');
+}
 function table(q) {
   $('street').textContent=title(q);
   $('stack').textContent='有效 '+(q.stack||100)+' BB';
@@ -2047,8 +2219,7 @@ function table(q) {
   $('myseat').innerHTML=seat(q.hero,true);
   $('board').innerHTML=cards(q.board)+'<span class="blank" aria-hidden="true"></span>'.repeat(5-q.board.length/2);
   $('board').setAttribute('aria-label',q.board?'公共牌':'尚未发公共牌');
-  $('history').innerHTML=q.lines.map((l,i)=>'<div class="line"><span>'+rounds[i]+
-    '</span><div>'+l.replaceAll('|','<em>›</em>')+'</div></div>').join('');
+  historyRows(q);
 }
 function metrics(q) {
   function measure(key,label,color) {
@@ -2061,67 +2232,106 @@ function metrics(q) {
     eq+measure('score','价值 / BB','#f2cf8d')+
     '<span class="evidence">'+(revealed()?'看依据':'看算法')+icon('more',15)+'</span>';
 }
+const facing = q => Number(q.lines.at(-1).match(/下 ([\d.]+)/)?.[1] || 0);
+const actionLabel = (q,a) => a==='跟注'?a+' '+facing(q)+' BB':a;
+function hint(q,action) {
+  const [name,amount]=action.split(' ');
+  if (name==='下注') return Math.round(100*Number(amount)/q.pot)+'% 底池';
+  if (name==='加到') {
+    if (facing(q)) return Number((Number(amount)/facing(q)).toFixed(2))+' 倍加注';
+    const blind=q.hero==='SB' ? 0.5 : 0;
+    return '再投 '+(Number(amount)-blind)+' BB';
+  }
+  if (name==='弃牌') return '不再投入';
+  if (name==='跟注') return '跟后底池 '+Number((q.pot+facing(q)).toFixed(2))+' BB';
+  if (q.lines.at(-1)==='你先行动') return '让对手行动';
+  return title(q)==='河牌'?'直接摊牌':'看'+rounds[q.lines.length];
+}
+function options(q) {
+  return '<div class="choice-title"><h2>你会怎么打？</h2><small>单选</small></div>'+
+    '<div class="options choices">'+q.actions.map((a,i)=>
+      '<button data-answer="'+i+'" class="option" aria-keyshortcuts="'+(i+1)+'">'+
+      '<b>'+(i+1)+'</b><span>'+actionLabel(q,a)+'</span><span class="hint">'+hint(q,a)+
+      icon('right',17)+'</span></button>').join('')+'</div>';
+}
 function answer(q) {
-  const tested=Number.isInteger(state.choice);
-  const ok=state.choice===q.best;
+  const choice=state.answers[q.id],ok=choice===q.best;
+  const delta=amount(q.ev[q.best]-q.ev[ok?q.trap:choice]);
   const other=q.actions[q.trap].split(' ')[0].replace('加到','加注');
-  const delta=amount(q.ev[q.best]-q.ev[q.trap]);
-  const status=!tested?'本手比'+other+'多 '+delta+' BB':ok?'答对了':state.choice<0?'已揭晓':'答错了，应选';
-  const cost=tested && !ok && state.choice>=0?
-    '<p class="limit">你选了 '+q.actions[state.choice]+'，这手少 '+
-      amount(q.ev[q.best]-q.ev[state.choice])+' BB。</p>':'';
-  const badge=state.choice>=0 && tested && !ok?
-    '<span class="incorrect">'+icon('close'):'<span>'+icon('tick');
-  return '<div class="answer">'+badge+status+'</span><strong>'+
-    q.actions[q.best]+'</strong></div><div class="tip bad"><h3>'+icon('close',16)+
-    '常见错法</h3><p>'+q.mistake+'</p></div><div class="tip"><h3>'+icon('up',16)+
-    '怎么剥削</h3><p>'+q.play+'</p></div>'+cost+'<p class="limit">'+q.caveat+'</p>';
+  const status=(ok?'答对了，比'+other+'多 ':'答错了，少 ')+delta+' BB';
+  const rows=q.actions.map((a,i)=>{
+    const best=i===q.best,selected=i===choice;
+    const mark=best?icon('tick',17):selected?icon('close',17):'';
+    const note=selected?'你选的':best?'最佳':'';
+    const style=(best?' best':'')+(selected?' selected':'');
+    return '<div class="option'+style+'"><span>'+mark+actionLabel(q,a)+'</span>'+
+      '<small>'+note+'</small><strong>'+amount(q.ev[i])+'</strong></div>';
+  }).join('');
+  return '<div class="choice-title"><h2 class="'+(ok?'yes':'no')+'">'+status+
+    '</h2><small>动作 EV / BB</small></div><div class="options">'+rows+'</div>'+
+    '<div class="tip bad"><h3>'+icon('close',16)+'常见错法</h3><p>'+q.mistake+'</p></div>'+
+    '<div class="tip"><h3>'+icon('up',16)+'怎么剥削</h3><p>'+q.play+'</p></div>'+
+    '<p class="limit">'+q.caveat+'</p>';
+}
+function nextQuestion() {
+  const list=tracks();
+  const remaining=list.find(q=>!answered(q));
+  if (remaining) return list[index()+1] || remaining;
 }
 function render() {
-  const q=current(),list=tracks(),i=index(),reading=state.mode==='read';
-  $('read').setAttribute('aria-pressed',reading);
-  $('quiz').setAttribute('aria-pressed',!reading);
+  const q=current(),list=tracks(),i=index();
+  const solved=list.filter(answered);
+  const correct=solved.filter(x=>state.answers[x.id]===x.best).length;
+  $('round-name').textContent=state.retry.length?'错题已答':'已答';
+  $('attempted').textContent=solved.length;
+  $('attempted').dataset.total=list.length;
+  $('correct').textContent=correct;
   $('lesson').hidden=state.done;
   $('finish').hidden=!state.done;
+  persist();
   if (state.done) {
-    summary();
-    persist();
+    summary(correct);
     return;
   }
-  if (revealed()) state.seen[q.id]=true;
   $('sequence').textContent='#'+two(q.rank);
   $('topic').textContent=q.title;
-  const step=(state.retry.length?'错题 ':'')+two(i+1)+' / '+two(list.length);
-  $('counter').innerHTML=step+icon('more',16);
+  $('counter').textContent=(state.retry.length?'错题 ':'')+two(i+1)+' / '+two(list.length);
   $('progress').firstElementChild.style.width=100*(i+1)/list.length+'%';
   table(q);
-  $('brief').innerHTML='<div class="flag">'+q.kind.replace('历史','2009 NL50 ').replace('近期汇总','2026 GG 汇总')+'</div>'+q.prompt;
-  $('decision').innerHTML=revealed()?answer(q):'<div class="test-prompt">你会怎么打？</div>'+
-    q.actions.map((label,j)=>'<button data-answer="'+j+'" class="option"><b>'+(j+1)+
-    '</b>'+label+'</button>').join('');
+  $('brief').innerHTML='<div class="flag">牌局信息<small>你在 '+q.hero+' · 对手 '+
+    q.villain.replace(' ',' / ')+'</small></div>'+q.prompt;
+  $('decision').classList.toggle('graded',revealed());
+  $('decision').innerHTML=revealed()?answer(q):options(q);
   $('prev').disabled=i===0;
-  const cta=!revealed()?'看答案':i===list.length-1?'看本轮结果':'下一题';
-  $('next').innerHTML=cta+icon('right',20);
-  $('counter').setAttribute('aria-label',step+'，'+cta);
+  $('help').hidden=revealed();
+  $('again').hidden=!revealed();
+  $('next').hidden=!revealed();
+  $('next').innerHTML=(nextQuestion()?'下一题':'看本轮结果')+icon('right',20);
   metrics(q);
-  persist();
 }
 function move(q) {
   state.id=q.id;
   state.done=false;
-  state.choice=null;
   render();
+  $('topic').focus({preventScroll:true});
   window.scrollTo(0,0);
 }
 function choose(choice) {
-  if (state.done || revealed() || choice>=current().actions.length) return;
-  state.choice=choice;
-  if (choice>=0) state.grades[state.id]=choice;
+  if (state.done || revealed() || !valid(current(),choice)) return;
+  state.answers[state.id]=choice;
+  state.grades[state.id]=choice;
   render();
+  if (window.matchMedia('(max-width:800px)').matches) {
+    const bottom=$('buttons').getBoundingClientRect().bottom+16-innerHeight;
+    const room=$('decision').getBoundingClientRect().top-$('history').offsetHeight-10;
+    const top=Math.min(bottom,room);
+    const reduced=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (top>0) window.scrollBy({top,behavior:reduced?'instant':'smooth'});
+  }
 }
 function advance() {
-  if (!revealed()) { choose(-1); return }
-  const after=tracks()[index()+1];
+  if (!revealed() || state.done) return;
+  const after=nextQuestion();
   if (after) move(after);
   else {
     state.done=true;
@@ -2132,15 +2342,15 @@ function advance() {
 function previous() {
   if (index()>0) move(tracks()[index()-1]);
 }
-function start(mode,retry=false) {
-  state.mode=mode;
+function start(retry=false) {
   state.retry=retry?mistakes().map(q=>q.id):[];
+  state.answers={};
   move(tracks()[0]);
 }
 function ranking(list) {
   return list.map(q=>{
     const status=graded(q)?(state.grades[q.id]===q.best?
-      '<span class="yes">答对</span>':'<span class="no">答错</span>'):state.seen[q.id]?'看过':'未看';
+      '<span class="yes">答对</span>':'<span class="no">答错</span>'):'未答';
     return '<button class="points '+(q===current()?'current':'')+'" data-rank="'+q.rank+
       '"><span class="num">'+two(q.rank)+'</span><span class="entry">'+q.title+
       '<small>'+status+' · '+fmt(q.rate)+' 次 × '+fmt(q.loss)+' BB</small>'+
@@ -2151,18 +2361,13 @@ function redo() {
   const n=mistakes().length;
   return n?'<button class="outline retry" data-task="retry">按价值重练 '+n+' 道错题</button>':'';
 }
-function summary() {
-  const qs=tracks();
-  const solved=qs.filter(graded);
-  const correct=solved.filter(q=>state.grades[q.id]===q.best);
-  const n=qs.filter(q=>state.seen[q.id]).length;
+function summary(correct) {
+  const n=tracks().length;
   $('finish').innerHTML='<h1>'+(state.retry.length?'错题复盘':'练习回顾')+'</h1>'+
-    '<p>已看 '+n+' / '+qs.length+' 题。'+(solved.length?'按最近一次作答，答对 '+correct.length+
-    ' / '+solved.length+' 题。':'直接看答案的题目不计入正确率。')+'</p>'+
-    '<div class="controls"><button class="primary" data-task="quiz">从第一题自测</button>'+
-    '<button class="outline" data-task="read">重看打法</button></div>'+
-    '<h2>价值榜</h2><p>全部题目按每 10 万手的估算价值排列，答题记录不改变顺序。</p>'+
-    redo()+ranking(lessons);
+    '<p>本轮答对 '+correct+' / '+n+' 题，正确率 '+Math.round(correct/n*100)+'%。</p>'+
+    '<div class="controls"><button class="primary" data-task="all">从第一题重练</button>'+
+    redo()+'</div><h2>价值榜</h2>'+
+    '<p>按每 10 万手的估算价值排列。每题显示最近一次的作答结果。</p>'+ranking(lessons);
 }
 function openSheet(title,html) {
   $('sheet-title').textContent=title;
@@ -2186,11 +2391,19 @@ function sensitive(q) {
 }
 function drawEvidence() {
   const q=current(),study=references[q.link];
+  if (!revealed()) {
+    openSheet('练习价值怎么算',
+      '<p>每 10 万手遇到同类决策的估算次数，乘以这类牌做错一次的平均 EV 损失。</p>'+
+      '<div class="formula">'+fmt(q.rate)+' 次 × '+fmt(q.loss)+' BB ≈ '+fmt(q.score)+' BB</div>'+
+      '<p>分数只用于排序。作答后可以查看这手牌的动作 EV、样本、模型和来源。</p>');
+    return;
+  }
   const link=(label,url)=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a>';
   const min=Math.min(...q.ev),max=Math.max(...q.ev);
   const evs=q.actions.map((a,i)=>{
     const best=i===q.best,v=q.ev[i],loss=max-v;
-    return '<div class="ev '+(best?'winner':'')+'"><span>'+a+'</span><strong>'+amount(v)+
+    const label=actionLabel(q,a);
+    return '<div class="ev '+(best?'winner':'')+'"><span>'+label+'</span><strong>'+amount(v)+
       ' BB</strong>'+bar(loss/(max-min || 1),best?'#76e1b7':'#ed9a83')+'</div>';
   }).join('');
   const methods='<h3>为什么排在第 '+q.rank+' 位</h3><p>'+q.scene+'</p>'+
@@ -2200,12 +2413,8 @@ function drawEvidence() {
     '<div class="formula">'+fmt(q.rate)+' 次 × '+fmt(q.loss)+' BB ≈ '+fmt(q.score)+' BB / 10 万手</div>'+
     sensitive(q)+'<p>按未四舍五入的数字排序。假定每次遇到这类牌都犯同一错误。对手类型若是题设，'+
     '分数以此条件成立为前提。各题可能重叠，分数不能累加或当作实战赢率。</p>';
-  if (!revealed()) {
-    openSheet('练习价值怎么算',methods+'<p>答题后可看这手的动作 EV、牌类和数据来源。</p>');
-    return;
-  }
   const grade='<h3>这手牌各动作的 EV</h3><p>单位为大盲。红条越长，该动作比推荐动作少得越多。</p>'+
-    evs+'<h3>同类牌的损失</h3><p>'+q.family+'。以“'+q.actions[q.trap]+'”为错法，'+
+    evs+'<h3>同类牌的损失</h3><p>'+q.family+'。以“'+actionLabel(q,q.actions[q.trap])+'”为错法，'+
     '这手相差 '+amount(q.ev[q.best]-q.ev[q.trap])+' BB，同类牌平均相差 '+fmt(q.loss)+' BB。</p>';
   openSheet('第 '+two(q.rank)+' 题 · 数据依据',grade+
     '<h3>'+q.kind+'</h3><p>'+q.proof+'</p><p>'+q.model+'</p>'+methods+
@@ -2215,19 +2424,14 @@ function drawEvidence() {
     '<p class="sources">'+link('原始牌谱',pool)+(q.solve?link('求解器版本',engine):'')+
     (study?link(...study):'')+'</p>');
 }
-$('prev').innerHTML=icon('left',21);
+$('prev').innerHTML=icon('left',18)+'上一题';
 $('close').innerHTML=icon('close',22);
-$('read').onclick=$('quiz').onclick=event=>{
-  const mode=event.currentTarget.id;
-  if (state.done) start(mode);
-  else if (mode!==state.mode) {
-    state.mode=mode;
-    state.choice=null;
-    render();
-  }
-};
 $('prev').onclick=previous;
-$('counter').onclick=$('next').onclick=advance;
+$('again').onclick=()=>{
+  delete state.answers[state.id];
+  move(current());
+};
+$('next').onclick=advance;
 $('value').onclick=drawEvidence;
 $('ranks').onclick=()=>openSheet('价值榜 · '+lessons.length+' 题',
   '<p>每 10 万手的同类机会 × 一次错法的平均 EV 损失。分数接近时顺序可能随样本变化。'+
@@ -2249,7 +2453,7 @@ document.addEventListener('click',event=>{
     if (rank) {
       state.retry=[];
       move(lessons[Number(rank)-1]);
-    } else start(task==='retry'?'quiz':task,task==='retry');
+    } else start(task==='retry');
   }
 });
 document.addEventListener('keydown',event=>{
@@ -2257,7 +2461,6 @@ document.addEventListener('keydown',event=>{
   const key=event.key;
   if (key==='ArrowLeft') previous();
   else if (key==='ArrowRight') advance();
-  else if (key===' ' && !revealed()) choose(-1);
   else if (/^[1-4]$/.test(key)) choose(Number(key)-1);
   else return;
   event.preventDefault();
