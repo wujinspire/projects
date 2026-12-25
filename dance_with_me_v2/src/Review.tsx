@@ -36,7 +36,6 @@ export function Review({ judge, demo, track, audio }: Props) {
   const pose = hit.pose
   const label = demo ? '模拟动作' : '你的动作'
   const scale = pose ? fitPose(pose) : 1
-  const missing = pose ? parts.map((key) => !visible(pose[key])) : Array(5).fill(true)
   const weak = hits.find((h) => h.index > index && h.score < 90) ?? hits.find((h) => h.score < 90)
   const delay = Math.round(hit.delta * 1000)
   const timing =
@@ -78,7 +77,7 @@ export function Review({ judge, demo, track, audio }: Props) {
             <p>{hit.hint || '保持这个节奏'}</p>
           </div>
         </div>
-        <Parts values={hit.parts} missing={missing} />
+        <Parts values={hit.parts} pose={pose} />
         <p className="factors">
           <span>
             节拍 × {Math.round(hit.rhythm * 100)}% {hit.rhythm > 0 && ' · ' + timing}
@@ -95,14 +94,26 @@ export function Review({ judge, demo, track, audio }: Props) {
           >
             <ChevronLeft />
           </button>
-          <input
-            type="range"
-            aria-label="选择动作"
-            min={1}
-            max={hits.length}
-            value={index + 1}
-            onChange={(e) => setIndex(+e.target.value - 1)}
-          />
+          <div className="timeline">
+            <div aria-hidden="true">
+              {hits.map((h) => (
+                <i
+                  key={h.index}
+                  className={h.grade}
+                  style={{ height: 25 + 0.75 * h.score + '%' }}
+                />
+              ))}
+            </div>
+            <input
+              type="range"
+              aria-label="选择动作"
+              aria-valuetext={`第 ${index + 1} 个，${cue.name}，${hit.score} 分`}
+              min={1}
+              max={hits.length}
+              value={index + 1}
+              onChange={(e) => setIndex(+e.target.value - 1)}
+            />
+          </div>
           <button
             className="circle"
             aria-label="下个动作"

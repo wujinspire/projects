@@ -838,7 +838,7 @@ dialog p {
   position: absolute;
   top: 17%;
   left: 3%;
-  width: clamp(160px, 16vw, 270px);
+  width: clamp(160px, 16vw, 360px);
 }
 .score,
 .progress span {
@@ -870,7 +870,7 @@ dialog p {
   justify-content: space-between;
   padding: 0 16px;
   color: #d2cee8;
-  font-size: 14px;
+  font-size: clamp(14px, 1.1vw, 21px);
 }
 .breakdown .parts {
   background: none;
@@ -904,12 +904,16 @@ dialog p {
   min-width: 2.6em;
   text-align: right;
 }
+.parts .missing {
+  color: var(--muted);
+}
 .verdict {
   display: grid;
   justify-items: start;
   gap: 7px;
   animation: pop 0.3s both;
   margin-top: 18px;
+  font-size: clamp(16px, 1.3vw, 28px);
 }
 .verdict b {
   font-size: clamp(43px, 5.4vw, 86px);
@@ -1231,11 +1235,53 @@ dialog p {
 .scrub {
   margin-top: 20px;
 }
-.scrub input {
+.timeline {
+  position: relative;
+  flex: 1;
+  height: 34px;
+}
+.timeline > div {
+  position: absolute;
+  inset: 5px 6px;
+  display: flex;
+  align-items: center;
+  gap: min(1px, 0.13vw);
+}
+.timeline i {
+  flex: 1;
+  background: currentColor;
+  border-radius: 2px;
+}
+.timeline .MISS {
+  color: var(--rose);
+}
+.timeline .GOOD {
+  color: var(--fair);
+}
+.timeline input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  height: 100%;
   width: 100%;
-  min-width: 0;
-  accent-color: var(--lime);
+  margin: 0;
+  padding: 0;
   cursor: pointer;
+}
+.timeline input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 34px;
+  background: #140c2b8c;
+  border: 2px solid white;
+  border-radius: 6px;
+}
+.timeline input::-moz-range-thumb {
+  width: 8px;
+  height: 30px;
+  background: #140c2b8c;
+  border: 2px solid white;
+  border-radius: 6px;
 }
 @media (max-width: 560px), (max-height: 650px) and (orientation: landscape) {
   .review .review-pose {

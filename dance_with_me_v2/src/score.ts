@@ -72,8 +72,15 @@ export function reviewPose(body: Body, goal: Pose): Pose {
 
 export function guidance(body: Body | null, face = false) {
   if (!body) return face ? '退后，让肩膀和腰入镜' : '请站到镜头前，让全身入镜'
-  if (!visible(body.leftLeg) || !visible(body.rightLeg)) return '退后一点，让双脚入镜'
-  if (!visible(body.leftArm) || !visible(body.rightArm)) return '双手保持在画面内'
+  const [left, right, leftLeg, rightLeg] = parts.map((key) => visible(body[key]))
+  if (!leftLeg || !rightLeg) {
+    const feet = leftLeg ? '右脚' : rightLeg ? '左脚' : '双脚'
+    return '退后一点，让' + feet + '入镜'
+  }
+  if (!left || !right) {
+    const hands = left ? '右臂' : right ? '左臂' : '双臂'
+    return '让' + hands + '完整入镜'
+  }
   return ''
 }
 

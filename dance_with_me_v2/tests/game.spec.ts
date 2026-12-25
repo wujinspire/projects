@@ -93,10 +93,13 @@ test('Simulated play scores in sync and never records a personal best', async ({
   await expect(review.getByRole('heading')).toHaveText('双臂平展')
   await expect(review.getByText('目标动作')).toBeVisible()
   await expect(review.getByText('模拟动作')).toBeVisible()
+  await expect(review.locator('.timeline i')).toHaveCount(78)
+  await expect(review.getByRole('slider')).toHaveAttribute('aria-valuetext', /第 1 个，双臂平展/)
   await expect(review.locator('canvas')).toHaveCount(2)
   await expect(review.locator('.factors')).toContainText('节拍 × 100%')
   await button(page, '下个动作').click()
   await expect(review.getByRole('heading')).toHaveText('屈肘亮相')
+  await expect(review.getByRole('slider')).toHaveAttribute('aria-valuetext', /第 2 个，屈肘亮相/)
   await review.getByRole('slider').press('End')
   await expect(button(page, '下个动作')).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -254,7 +257,8 @@ test('A face alone shows a mirror and permits starting before stepping back', as
     const context = canvas.getContext('2d')!
     navigator.mediaDevices.getUserMedia = async () => {
       function draw() {
-        if (document.querySelector('.playing')) context.drawImage(image, 0, 0, 960, 640)
+        if (document.body.dataset.covered) context.fillRect(0, 0, 960, 640)
+        else if (document.querySelector('.playing')) context.drawImage(image, 0, 0, 960, 640)
         else context.drawImage(image, 382, 183, 240, 160, 0, 0, 960, 640)
         requestAnimationFrame(draw)
       }
@@ -297,6 +301,16 @@ test('A face alone shows a mirror and permits starting before stepping back', as
     await page.setViewportSize({ width, height })
     await checkMirrorPosition(page)
   }
+  await page.evaluate(() => {
+    document.body.dataset.covered = 'true'
+  })
+  await expect(page.locator('.breakdown').getByText('未识别')).toHaveCount(5)
+  await expect(page.getByText('请站到镜头前，让全身入镜')).toBeVisible()
+  await checkMirrorPosition(page)
+  await page.evaluate(() => {
+    delete document.body.dataset.covered
+  })
+  await expect(page.locator('.breakdown').getByText('未识别')).toHaveCount(0)
 })
 
 test('Scoring starts even if face detection cannot load', async ({ page, context }) => {
@@ -334,6 +348,7 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await expect(review.getByRole('slider')).not.toHaveValue('1')
   await review.getByRole('slider').press('End')
   await expect(review.locator('.no-pose')).toBeVisible()
+  await expect(review.getByText('未识别', { exact: true })).toHaveCount(5)
   await button(page, '关闭复盘').click()
   await button(page, '返回曲库').click()
   await expect(page.getByText(/个人最佳/)).toBeVisible()

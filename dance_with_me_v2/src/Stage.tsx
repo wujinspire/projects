@@ -13,9 +13,9 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { coach, pictogram } from './coach'
 import { clamp, danceAt } from './dance'
-import type { Cue, Track } from './dance'
+import type { Cue, Pose, Track } from './dance'
 import { clock } from './catalog'
-import { guidance, labels, weights } from './score'
+import { guidance, labels, parts, visible, weights } from './score'
 import type { Frame, Judge } from './score'
 
 type Props = {
@@ -98,19 +98,20 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
   return <canvas aria-label="领舞" className="dancer" ref={ref} />
 }
 
-export function Parts({ values, missing }: { values?: number[]; missing?: boolean[] }) {
+export function Parts({ values, pose }: { values?: number[]; pose?: Pose | null }) {
   return (
     <div className="parts">
       {labels.map((label, i) => {
         const v = values?.[i]
+        const missing = pose === null || (pose && i < parts.length && !visible(pose[parts[i]]))
         return (
-          <div key={i} className={v === undefined ? '' : rating(v)}>
+          <div key={i} className={missing ? 'missing' : v === undefined ? '' : rating(v)}>
             <span>{label}</span>
             <i>
               <b style={{ width: (v ?? 1) * 100 + '%' }} />
             </i>
             <strong>
-              {missing?.[i]
+              {missing
                 ? '未识别'
                 : v === undefined
                   ? weights[i] + '%'
@@ -244,12 +245,12 @@ export function Stage({
               {hit ? judge.cues[hit.index].name : '各部位分值'}
               {hit && <b>{hit.score}/100</b>}
             </span>
-            <Parts values={hit?.parts} />
+            <Parts values={hit?.parts} pose={hit?.pose} />
           </div>
           {focus && (
             <div className="verdict" key={hit.index}>
               <b className={hit.grade}>{hit.grade}</b>
-              {hit.hint && <span>{hit.hint}</span>}
+              {hit.hint && hit.hint !== hint && <span>{hit.hint}</span>}
             </div>
           )}
         </aside>

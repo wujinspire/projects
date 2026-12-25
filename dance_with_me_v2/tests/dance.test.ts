@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { chart, danceAt, drillRange, target } from '../src/dance'
 import type { Body, Point, Pose } from '../src/dance'
-import { compare, handsUp, Judge, parts, readBody, visible } from '../src/score'
+import { compare, guidance, handsUp, Judge, parts, readBody, visible } from '../src/score'
 import songs from '../src/tracks.json'
 
 const cues = chart(songs[0])
@@ -119,6 +119,9 @@ test('Review leaves missing limbs and uncaptured beats blank', () => {
   judge.advance(Infinity)
   assert.equal(visible(judge.hits[0].pose!.leftArm), false)
   assert.equal(judge.hits[0].parts[0], 0)
+  assert.equal(judge.hits[0].hint, '让左臂完整入镜')
+  partial.rightLeg[2].v = 0
+  assert.equal(guidance(partial), '退后一点，让右脚入镜')
   assert.equal(judge.hits[1].pose, null)
 })
 
