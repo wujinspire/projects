@@ -27,6 +27,9 @@ async function expectScore(page: Page) {
   await expect(page.locator('.total')).toHaveText(/^[0-9]*[1-9][0-9]*$/)
 }
 
+const currentTime = (page: Page) =>
+  player(page).evaluate((audio: HTMLAudioElement) => audio.currentTime)
+
 async function checkMirrorPosition(page: Page) {
   const window = page.locator('.self-view')
   await expect(window).toBeInViewport({ ratio: 1 })
@@ -203,11 +206,44 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await expect(page.getByText(/个人最佳/)).toBeVisible()
 })
 
+test('A stalled stream or unplugged camera preserves the last judged beat', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await startCamera(page)
+  await expectScore(page)
+  const video = page.locator('video')
+  const score = Number(await page.locator('.total').innerText())
+  const progress = await currentTime(page)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect(page.getByText(/摄像头信号中断/)).toBeVisible()
+  await expect(player(page)).toHaveJSProperty('paused', true)
+  expect(Math.abs((await currentTime(page)) - progress)).toBeLessThan(0.5)
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await button(page, '继续').click()
+  await expect(page.locator('.total')).toBeVisible()
+  expect(Number(await page.locator('.total').innerText())).toBeGreaterThanOrEqual(score)
+  await video.evaluate((v: HTMLVideoElement) => {
+    const track = (v.srcObject as MediaStream).getVideoTracks()[0]
+    track.dispatchEvent(new Event('ended'))
+  })
+  await button(page, '重新连接').click()
+  await expect(page.getByText(/已保留.*分/)).toBeVisible()
+  await expect(button(page, '继续跟跳')).toBeEnabled(modelLoad)
+  await button(page, '继续跟跳').click()
+  await expect(page.locator('.self-view')).toBeVisible()
+  expect(await currentTime(page)).toBeGreaterThan(progress - 0.5)
+  expect(Number(await page.locator('.total').innerText())).toBeGreaterThanOrEqual(score)
+})
+
 test('Phone sends pose and pause commands to a separate display, then disconnects', async ({
   page,
   browser,
 }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(170_000)
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr.locator('canvas')).toBeVisible()
@@ -280,10 +316,26 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(button(phone, '开启大屏预览')).toBeVisible()
   await expect(mirror).toHaveCount(0)
   await startCamera(page)
+  await expectScore(page)
+  const prior = await currentTime(page)
+  const score = Number(await page.locator('.total').innerText())
+  const previousLink = phone.url()
   await button(phone, '结束连接').click()
   await expect(button(phone, '开始跳舞')).toBeVisible()
   await expect(button(page, '重新连接')).toBeVisible()
   await expect(player(page)).toHaveJSProperty('paused', true)
+  await button(page, '重新连接').click()
+  await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
+  const nextLink = (await qr.getAttribute('href'))!
+  expect(nextLink).not.toBe(previousLink)
+  await phone.goto(nextLink)
+  await button(phone, '开启摄像头').click()
+  await expect(button(page, '继续跟跳')).toBeEnabled(modelLoad)
+  await button(page, '继续跟跳').click()
+  await expect(page.locator('.total')).toBeVisible()
+  expect(Number(await page.locator('.total').innerText())).toBeGreaterThanOrEqual(score)
+  expect(await currentTime(page)).toBeGreaterThan(prior - 0.5)
+  await expect(mirror).toHaveCount(0)
   await phone.close()
 })
 

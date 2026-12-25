@@ -156,6 +156,16 @@ export function Phone({ room }: { room: string }) {
   }, [room])
   const canPreview = active && cam.streaming
   useEffect(() => {
+    if (!playing || !active) return
+    const pauseWhenHidden = () => {
+      if (document.hidden) link.current?.send({ action: 'pause' })
+    }
+    if (cam.status) link.current?.send({ action: 'camera-lost' })
+    else pauseWhenHidden()
+    document.addEventListener('visibilitychange', pauseWhenHidden)
+    return () => document.removeEventListener('visibilitychange', pauseWhenHidden)
+  }, [playing, active, cam.status])
+  useEffect(() => {
     if (!sharing) return
     if (!canPreview) {
       setSharing(false)
@@ -262,7 +272,7 @@ export function Phone({ room }: { room: string }) {
                     重试
                   </button>
                 )}
-                {action === 'paused' && (
+                {action === 'paused' && !cam.status && (
                   <button
                     className="primary"
                     onClick={() => link.current?.send({ action: 'resume' })}

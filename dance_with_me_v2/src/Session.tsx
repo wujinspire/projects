@@ -45,17 +45,20 @@ export function Session({ initial, track, select, exit }: Props) {
   const [judge, reset] = useState(() => new Judge(cues))
   const audio = useRef<HTMLAudioElement>(null)
   const last = useRef(0)
+  const lastSample = useRef(0)
   const raisedAt = useRef(0)
   const [holding, setHolding] = useState(0)
   useStayAwake()
   const practice = mode === 'practice'
   const demo = mode === 'demo'
   const remote = mode === 'phone'
+  const recovering = state === 'setup' && time > 0
   const nextTrack = songs[(songs.indexOf(track) + 1) % songs.length]
+  const firstMove = recovering ? (cues[judge.hits.length] ?? cues[cues.length - 1]) : cues[0]
 
   function capture(frame: Frame, latency: number) {
     const now = performance.now()
-    if (state === 'result') return
+    if (state === 'result' || (state === 'playing' && latency >= 500)) return
     if (state === 'setup' && handsUp(frame.body)) {
       if (!raisedAt.current || now - last.current > 400) raisedAt.current = now
       const held = now - raisedAt.current
@@ -63,7 +66,7 @@ export function Session({ initial, track, select, exit }: Props) {
       if (held >= 1000) {
         raisedAt.current = 0
         setHolding(0)
-        start(mode)
+        start(mode, recovering)
       }
     } else if (raisedAt.current) {
       raisedAt.current = 0
@@ -71,15 +74,19 @@ export function Session({ initial, track, select, exit }: Props) {
     }
     last.current = now
     setFrame(frame)
-    if (state === 'playing' && latency < 500) {
-      judge.sample(audio.current!.currentTime - latency / 1000, frame.body)
+    if (state === 'playing') {
+      const sampleTime = audio.current!.currentTime - latency / 1000
+      if (sampleTime < lastSample.current) return
+      lastSample.current = sampleTime
+      judge.sample(sampleTime, frame.body)
     }
   }
   const cam = useCamera(mode === 'local' && state !== 'result', capture)
   const phone = usePair(remote, capture, (action) => {
     if (action === 'preview-on') setShowSelf(true)
     if (action === 'pause' && state === 'playing') pause()
-    if (action === 'resume' && state === 'paused') start(mode, true)
+    if (action === 'camera-lost' && state === 'playing') interrupt()
+    if (action === 'resume' && state === 'paused' && ready) start(mode, true)
     if (action === 'next' && state === 'result') prepare(nextTrack)
   })
   const status = remote ? phone.status : cam.status
@@ -100,6 +107,7 @@ export function Session({ initial, track, select, exit }: Props) {
 
   function prepare(song: Track) {
     select(song)
+    setTime(0)
     setFrame(null)
     setState('setup')
     setError('')
@@ -119,6 +127,7 @@ export function Session({ initial, track, select, exit }: Props) {
       setTime(0)
       setRecord(false)
     }
+    lastSample.current = player.currentTime
     setError('')
     change(next)
     setState('playing')
@@ -136,9 +145,25 @@ export function Session({ initial, track, select, exit }: Props) {
   }
 
   function pause() {
-    audio.current?.pause()
+    const player = audio.current!
+    player.pause()
+    setTime(player.currentTime)
     phone.peer.current?.send({ action: 'paused' })
     setState('paused')
+  }
+
+  function interrupt() {
+    audio.current!.currentTime = lastSample.current
+    setFrame(null)
+    pause()
+  }
+
+  function reconnect() {
+    setState('setup')
+    setFrame(null)
+    setError('')
+    if (remote) phone.refresh()
+    else cam.retry()
   }
 
   function back() {
@@ -174,21 +199,14 @@ export function Session({ initial, track, select, exit }: Props) {
         const beat = ((t - 0.09 - track.offset) * track.bpm) / 60
         const index = cues.findIndex((c) => c.beat > beat)
         judge.sample(t, danceAt(cues, index < 0 ? cues.length : index, beat))
-      } else if (!practice) {
-        judge.advance(t - 0.26)
-        if (performance.now() - last.current > 1100) setFrame(null)
-        if (performance.now() - last.current > 3500) {
-          setError('摄像头信号中断，请检查摄像头或手机画面。')
-          pause()
-        }
-      }
+      } else if (!practice && performance.now() - last.current > 1500) interrupt()
     }
     update()
     return () => cancelAnimationFrame(handle)
   }, [state, track, cues, judge, demo, practice])
 
   useEffect(() => {
-    if (!practice && !demo && status && state === 'playing') pause()
+    if (!practice && !demo && status && state === 'playing') interrupt()
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') state === 'playing' ? pause() : back()
@@ -197,7 +215,7 @@ export function Session({ initial, track, select, exit }: Props) {
       }
       if (e.code !== 'Space' || e.repeat || e.target instanceof HTMLButtonElement) return
       if (state === 'playing') pause()
-      else if (state === 'paused' && (demo || practice || !status)) start(mode, true)
+      else if (state === 'paused' && (demo || practice || ready)) start(mode, true)
     }
     const hide = () => {
       if (document.hidden && state === 'playing') pause()
@@ -208,7 +226,7 @@ export function Session({ initial, track, select, exit }: Props) {
       window.removeEventListener('keydown', key)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [state, mode, status, track, canToggle, showSelf])
+  }, [state, mode, status, ready, track, canToggle, showSelf])
 
   return (
     <main
@@ -242,6 +260,11 @@ export function Session({ initial, track, select, exit }: Props) {
               {track.genre} · {clock(track.duration)}
             </div>
             <h2>{track.title}</h2>
+            {recovering && (
+              <p>
+                已保留 {judge.score} 分 · 从 {clock(time)} 继续
+              </p>
+            )}
             {mode === 'choose' ? (
               <>
                 <p>跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。</p>
@@ -291,9 +314,9 @@ export function Session({ initial, track, select, exit }: Props) {
                 </p>
                 {ready && (
                   <div className="tutorial">
-                    <IconPose cue={cues[0]} active />
+                    <IconPose cue={firstMove} active />
                     <span>
-                      第一拍 · {cues[0].name}
+                      {recovering ? '下一拍' : '第一拍'} · {firstMove.name}
                       <small>{hint ? '可先开始，入镜后自动计分' : '圆环收拢时摆到位'}</small>
                     </span>
                   </div>
@@ -304,9 +327,13 @@ export function Session({ initial, track, select, exit }: Props) {
                     {remote ? '刷新二维码' : '重新连接'}
                   </button>
                 ) : (
-                  <button className="primary" disabled={!ready} onClick={() => start(mode)}>
+                  <button
+                    className="primary"
+                    disabled={!ready}
+                    onClick={() => start(mode, recovering)}
+                  >
                     <Play fill="currentColor" />
-                    开始跟跳
+                    {recovering ? '继续跟跳' : '开始跟跳'}
                   </button>
                 )}
                 <p className="note">
@@ -331,18 +358,11 @@ export function Session({ initial, track, select, exit }: Props) {
             </div>
             <h2>已暂停</h2>
             {error && <p role="alert">{error}</p>}
-            {!practice && !demo && status ? (
+            {!practice && !demo && !ready ? (
               <>
-                <p>{status}</p>
-                <button
-                  className="primary"
-                  onClick={() => {
-                    setState('setup')
-                    setFrame(null)
-                    if (remote) phone.refresh()
-                    else cam.retry()
-                  }}
-                >
+                <p role="status">{status || '摄像头信号中断，正在等待画面恢复'}</p>
+                <p>已保留 {judge.score} 分 · 重连后可以从这里继续</p>
+                <button className="primary" onClick={reconnect}>
                   重新连接
                 </button>
               </>
