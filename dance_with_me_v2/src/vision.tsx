@@ -1,4 +1,13 @@
-import { Camera, Check, Monitor, RefreshCw, ScanFace, Smartphone, X } from 'lucide-react'
+import {
+  Camera,
+  Check,
+  Monitor,
+  RefreshCw,
+  ScanFace,
+  Smartphone,
+  SwitchCamera,
+  X,
+} from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useRef, useState } from 'react'
 
@@ -41,6 +50,7 @@ export function useCamera(active: boolean, receive?: Capture) {
   const [status, setStatus] = useState('等待摄像头')
   const [retryable, setRetryable] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [device, setDevice] = useState('')
   const fn = useRef(receive)
   fn.current = receive
   const scoring = !!receive
@@ -53,8 +63,9 @@ export function useCamera(active: boolean, receive?: Capture) {
         setRetryable(error)
       },
       scoring ? (...args) => fn.current?.(...args) : undefined,
+      device,
     )
-  }, [active, retry, scoring])
+  }, [active, retry, scoring, device])
   const videoProps = {
     ref: video,
     autoPlay: true,
@@ -64,7 +75,70 @@ export function useCamera(active: boolean, receive?: Capture) {
     onPlaying: () => setStreaming(true),
     onEmptied: () => setStreaming(false),
   }
-  return { video, videoProps, streaming, status, retryable, retry: () => setRetry((n) => n + 1) }
+  return {
+    video,
+    videoProps,
+    streaming,
+    status,
+    retryable,
+    device,
+    setDevice,
+    retry: () => {
+      if (!video.current?.srcObject) setDevice('')
+      setRetry((n) => n + 1)
+    },
+  }
+}
+
+export function CameraPicker({
+  cam,
+  onSwitch,
+}: {
+  cam: ReturnType<typeof useCamera>
+  onSwitch?: () => void
+}) {
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([])
+  const [current, setCurrent] = useState('')
+  useEffect(() => {
+    const media = navigator.mediaDevices
+    if (!cam.streaming || !media?.enumerateDevices) return
+    const stream = cam.video.current?.srcObject as MediaStream | null
+    setCurrent(stream?.getVideoTracks()[0]?.getSettings().deviceId ?? '')
+    let active = true
+    const refresh = () =>
+      media.enumerateDevices().then(
+        (devices) => {
+          if (active) setInputs(devices.filter((d) => d.kind === 'videoinput' && d.deviceId))
+        },
+        () => {},
+      )
+    void refresh()
+    media.addEventListener('devicechange', refresh)
+    return () => {
+      active = false
+      media.removeEventListener('devicechange', refresh)
+    }
+  }, [cam.streaming, cam.video, cam.device])
+  if (inputs.length < 2) return null
+  return (
+    <label className="camera-choice">
+      <SwitchCamera /> 切换镜头
+      <select
+        aria-label="选择摄像头"
+        value={cam.device || current}
+        onChange={(e) => {
+          onSwitch?.()
+          cam.setDevice(e.target.value)
+        }}
+      >
+        {inputs.map((item, i) => (
+          <option key={item.deviceId} value={item.deviceId}>
+            {item.label || '摄像头 ' + (i + 1)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
 }
 
 export function CameraView({
@@ -319,6 +393,7 @@ export function Phone({ room }: { room: string }) {
                       : '大屏已暂停。')}
               </p>
               <div className="phone-actions">
+                {!playing && <CameraPicker cam={cam} onSwitch={() => setSharing(false)} />}
                 {ready && !cam.status && (
                   <button
                     className="primary"

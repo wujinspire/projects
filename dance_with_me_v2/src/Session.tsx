@@ -14,14 +14,14 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { chart, danceAt } from './dance'
+import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
 import { best, clock, music, songs, stage } from './catalog'
 import { empty, guidance, handsUp, Judge } from './score'
 import type { Frame } from './score'
 import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
-import { CameraView, Code, Signal, useCamera, usePair, useStayAwake } from './vision'
+import { CameraPicker, CameraView, Code, Signal, useCamera, usePair, useStayAwake } from './vision'
 
 type Mode = 'choose' | 'local' | 'phone' | 'practice' | 'demo'
 type State = 'setup' | 'playing' | 'paused' | 'result'
@@ -32,6 +32,8 @@ type Props = {
   select: (track: Track) => void
   exit: () => void
 }
+
+const startGesture = { name: '举手开场', pose: target('raise') }
 
 export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
@@ -357,7 +359,23 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                       : '双手举高 1 秒，自动开跳')}
                 </p>
                 {ready && (
-                  <div className="tutorial">
+                  <div className={hint ? 'tutorial' : 'tutorial with-gesture'}>
+                    {!hint && (
+                      <>
+                        <div
+                          className="gesture"
+                          style={{
+                            background:
+                              'conic-gradient(var(--mint) ' +
+                              holding * 0.36 +
+                              'deg, #65fae74d 0deg)',
+                          }}
+                        >
+                          <IconPose cue={startGesture} />
+                        </div>
+                        <ChevronRight />
+                      </>
+                    )}
                     <IconPose cue={firstMove} active />
                     <span>
                       {recovering ? '下一拍' : '第一拍'} · {firstMove.name}
@@ -388,9 +406,12 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                       ? '在手机上点「开启大屏预览」可查看自己'
                       : '视频不上传，人脸只提示朝向。'}
                 </p>
-                <button className="text" onClick={() => start('practice')}>
-                  先自由练习
-                </button>
+                <div className="setup-actions">
+                  {!remote && <CameraPicker cam={cam} />}
+                  <button className="text" onClick={() => start('practice')}>
+                    先自由练习
+                  </button>
+                </div>
               </>
             )}
           </section>
@@ -438,9 +459,12 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                 </button>
               </div>
             )}
-            <button className="text" onClick={exit}>
-              返回曲库
-            </button>
+            <div className="setup-actions">
+              {local && <CameraPicker cam={cam} />}
+              <button className="text" onClick={exit}>
+                返回曲库
+              </button>
+            </div>
           </section>
         )}
       </div>

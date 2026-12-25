@@ -618,6 +618,24 @@ dialog p {
   font-size: clamp(15px, 1.25vw, 22px);
   color: #d3d0e4;
 }
+.tutorial.with-gesture {
+  gap: 0.35em;
+}
+.with-gesture canvas {
+  width: clamp(46px, 9vw, 3em);
+  display: block;
+}
+.gesture {
+  padding: 4px;
+  border-radius: 20px;
+}
+.gesture canvas {
+  background: #191630;
+}
+.with-gesture svg {
+  color: var(--mint);
+  width: 0.9em;
+}
 .camera-root {
   display: contents;
 }
@@ -712,9 +730,36 @@ dialog p {
   border-color: var(--ok);
   color: var(--ok);
 }
-.setup-panel .text {
+.setup-actions,
+.camera-choice {
   display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.setup-actions {
+  flex-wrap: wrap;
+  gap: 0 1em;
   margin: 6px auto -8px;
+}
+.setup-actions .text {
+  margin-top: 0;
+}
+.camera-choice {
+  position: relative;
+  min-height: 40px;
+  gap: 0.4em;
+  color: var(--mint);
+  font-weight: 700;
+}
+.camera-choice select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.camera-choice:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
 }
 .delay {
   padding: 10px 16px;
@@ -2163,7 +2208,44 @@ dialog p {
   .mirror-layout .primary {
     --size: 48px;
   }
-  .mirror-layout .text {
+  .mirror-layout .setup-actions {
     margin-top: 2px;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .mirror-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(min(63%, 314px), 1fr);
+    padding: 12px 14px;
+    gap: 14px;
+  }
+  .mirror-layout .feedback {
+    margin: 8px 0;
+  }
+  .phone .mirror-layout .note {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 560px) {
+  .with-gesture {
+    font-size: 16px;
+  }
+  .mirror-layout .tutorial small {
+    font-size: 13px;
+  }
+}
+@media (max-width: 560px) and (orientation: landscape) {
+  .mirror-layout .close {
+    left: 10px;
+    top: 10px;
+  }
+  .mirror-layout .feedback {
+    font-size: 5vw;
+  }
+  .mirror-layout .signals {
+    font-size: 14px;
+    margin: 6px 0;
+  }
+  .mirror-layout .text {
+    margin-top: 0;
   }
 }

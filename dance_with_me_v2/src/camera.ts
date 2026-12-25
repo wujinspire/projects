@@ -6,6 +6,7 @@ export function camera(
   video: HTMLVideoElement,
   status: (message: string, retryable?: boolean) => void,
   capture?: Capture,
+  deviceId?: string,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
     status('请用新版浏览器，通过 HTTPS 或 localhost 打开', true)
@@ -91,7 +92,11 @@ export function camera(
   navigator.mediaDevices
     .getUserMedia({
       audio: false,
-      video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
+      video: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
+        width: { ideal: 960 },
+        height: { ideal: 720 },
+      },
     })
     .then(open)
     .catch(() => fail('无法打开摄像头，请检查权限或关闭占用它的应用'))

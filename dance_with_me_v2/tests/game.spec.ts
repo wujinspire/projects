@@ -42,6 +42,45 @@ async function mockCamera(page: Page) {
   }, 'data:image/jpeg;base64,' + photo)
 }
 
+async function mockTwoCameras(page: Page) {
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices
+    const open = media.getUserMedia.bind(media)
+    media.enumerateDevices = async () =>
+      ['front', 'rear'].map((deviceId) => ({
+        deviceId,
+        groupId: '',
+        kind: 'videoinput' as const,
+        label: deviceId,
+        toJSON: () => ({}),
+      }))
+    media.getUserMedia = async (options) => {
+      const video = options?.video as MediaTrackConstraints
+      const deviceId = (video.deviceId as { exact: string })?.exact || 'front'
+      const stream = await open({ video: true, audio: false })
+      stream.getVideoTracks()[0].getSettings = () => ({ deviceId })
+      return stream
+    }
+  })
+}
+
+async function switchCamera(page: Page, device: string) {
+  const video = page.locator('video')
+  const old = await video.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  await page.getByRole('combobox', { name: '选择摄像头' }).selectOption(device)
+  await expect.poll(() => old.evaluate((track) => track.readyState)).toBe('ended')
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (v: HTMLVideoElement) =>
+          (v.srcObject as MediaStream | null)?.getVideoTracks()[0].getSettings().deviceId,
+      ),
+    )
+    .toBe(device)
+}
+
 async function startCamera(page: Page) {
   await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
   await expect(page.getByText(/已检测到人脸|正面入镜/)).toBeVisible()
@@ -380,6 +419,7 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   await expect(mirror).toBeVisible({ timeout: 5_000 })
   await expect(button(page, '开始跟跳')).toBeEnabled(modelLoad)
   await expect(page.getByText('退后，让肩膀和腰入镜')).toBeVisible()
+  await expect(page.getByLabel('举手开场')).toHaveCount(0)
   expect(wasmLoads).toBe(1)
   await expect(mirror).toHaveCSS('transform', 'matrix(-1, 0, 0, 1, 0, 0)')
   expect(await mirror.evaluate((v) => v.clientWidth)).toBeGreaterThan(300)
@@ -467,6 +507,31 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await expect(page.locator('.tile.selected .tile-best')).toBeVisible()
 })
 
+test('Switching cameras at setup or pause releases the old lens and keeps the score', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await mockTwoCameras(page)
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await switchCamera(page, 'rear')
+  await expect(page.getByLabel('举手开场')).toBeVisible(modelLoad)
+  await startCamera(page)
+  await expect(page.getByLabel('选择摄像头')).toHaveCount(0)
+  await expectScore(page)
+  const points = Number(await page.locator('.total').innerText())
+  await button(page, '暂停').click()
+  const time = await currentTime(page)
+  await switchCamera(page, 'front')
+  await expect(button(page, '继续')).toBeVisible(modelLoad)
+  expect(await currentTime(page)).toBe(time)
+  await button(page, '继续').click()
+  await expect(page.locator('.self-view')).toBeVisible()
+  expect(Number(await page.locator('.total').innerText())).toBeGreaterThanOrEqual(points)
+})
+
 test('A blank or frozen setup camera can recover without starting on a stale pose', async ({
   page,
   context,
@@ -552,6 +617,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await phone.goto('/')
   await expect(button(phone, '开始跳舞')).toBeVisible()
   await phone.goto((await qr.getAttribute('href'))!)
+  await mockTwoCameras(phone)
   await expect(page.getByText('请在手机上开启摄像头')).toBeVisible()
   await expect(button(page, '开始跟跳')).toBeDisabled()
   let loadPose!: () => void
@@ -590,6 +656,12 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(button(phone, '重试')).toBeVisible()
   await phone.locator('video').evaluate((v: HTMLVideoElement) => v.play())
   await expect(page.getByText('人体已识别')).toBeVisible()
+  await switchCamera(phone, 'rear')
+  await expect(button(phone, '开启大屏预览')).toBeVisible()
+  await expect(mirror).toHaveCount(0)
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await button(phone, '开启大屏预览').click()
+  await expect(mirror).toBeVisible()
   await button(phone, '开始跟跳').click()
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
   await expect(mirror).toHaveJSProperty('naturalWidth', 320)
