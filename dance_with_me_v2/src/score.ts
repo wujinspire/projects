@@ -14,6 +14,13 @@ export const weights = [30, 30, 15, 15, 10]
 export const empty: Frame = { body: null, face: false, facing: false }
 export const windowSec = 0.34
 
+export function captureTime(
+  audio: Pick<HTMLMediaElement, 'currentTime' | 'playbackRate'>,
+  delayMs: number,
+) {
+  return audio.currentTime - (delayMs * audio.playbackRate) / 1000
+}
+
 export function readBody(landmarks: Mark[], width: number, height: number): Body | null {
   if (landmarks.length < 29 || width < 1 || height < 1) return null
   function read(i: number): Point {

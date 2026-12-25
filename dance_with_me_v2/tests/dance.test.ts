@@ -3,7 +3,16 @@ import test from 'node:test'
 
 import { chart, danceAt, drillRange, target } from '../src/dance'
 import type { Body, Point, Pose } from '../src/dance'
-import { compare, guidance, handsUp, Judge, parts, readBody, visible } from '../src/score'
+import {
+  captureTime,
+  compare,
+  guidance,
+  handsUp,
+  Judge,
+  parts,
+  readBody,
+  visible,
+} from '../src/score'
 import songs from '../src/tracks.json'
 
 const cues = chart(songs[0])
@@ -103,6 +112,19 @@ test('A noisy 20 Hz continuous performance beats an off-beat one', () => {
   console.log({ match, late, still: simulate(() => target('open')).score })
   assert.ok(match > 9500)
   assert.ok(late < match * 0.72)
+})
+
+test('Practice converts capture and display latency to song time at each speed', () => {
+  const cue = cues[0]
+  for (const playbackRate of [0.5, 0.75, 1]) {
+    const currentTime = cue.time + 0.35 * playbackRate
+    const t = captureTime({ currentTime, playbackRate }, 100 + 250)
+    assert.ok(Math.abs(t - cue.time) < 0.001)
+    const judge = new Judge([cue])
+    judge.sample(t, cue.pose)
+    judge.advance(Infinity)
+    assert.equal(judge.hits[0].score, 100)
+  }
 })
 
 test('Casting delay shifts sample timing without widening the timing window', () => {

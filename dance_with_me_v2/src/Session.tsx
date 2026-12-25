@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
 import { best, clock, music, songs, stage } from './catalog'
-import { empty, guidance, handsUp, Judge } from './score'
+import { captureTime, empty, guidance, handsUp, Judge } from './score'
 import type { Frame } from './score'
 import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
@@ -80,7 +80,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     last.current = now
     setFrame(frame)
     if (state === 'playing') {
-      const sampleTime = audio.current!.currentTime - latency / 1000
+      const sampleTime = captureTime(audio.current!, latency)
       if (sampleTime < lastSample.current) return
       lastSample.current = sampleTime
       judge.sample(sampleTime, frame.body, displayDelay)
@@ -532,7 +532,9 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             </button>
           </div>
           <div className="after-song">
-            {!practice && <Review {...{ judge, demo, track }} audio={audio.current!} />}
+            {!practice && (
+              <Review {...{ judge, demo, track, displayDelay }} audio={audio.current!} />
+            )}
             {nextTrack && (
               <button className="text" onClick={() => prepare(nextTrack)}>
                 下一首 · {nextTrack.title} <ChevronRight />

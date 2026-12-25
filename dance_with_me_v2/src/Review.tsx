@@ -22,9 +22,15 @@ function fitPose(pose: Pose) {
   return 320 / radius
 }
 
-type Props = { judge: Judge; demo: boolean; track: Track; audio: HTMLAudioElement }
+type Props = {
+  judge: Judge
+  demo: boolean
+  track: Track
+  audio: HTMLAudioElement
+  displayDelay: number
+}
 
-export function Review({ judge, demo, track, audio }: Props) {
+export function Review({ judge, demo, track, audio, displayDelay }: Props) {
   const { hits, cues } = judge
   const dialog = useRef<HTMLDialogElement>(null)
   const [practicing, setPracticing] = useState(false)
@@ -134,7 +140,9 @@ export function Review({ judge, demo, track, audio }: Props) {
           </button>
         </div>
       </dialog>
-      {practicing && <Drill {...{ track, judge, cue, audio }} close={() => setPracticing(false)} />}
+      {practicing && (
+        <Drill {...{ track, judge, cue, audio, displayDelay }} close={() => setPracticing(false)} />
+      )}
     </>
   )
 }

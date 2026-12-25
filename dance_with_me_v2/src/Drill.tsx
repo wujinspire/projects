@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { stage } from './catalog'
 import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
-import { empty, Judge, windowSec } from './score'
+import { captureTime, empty, Judge, windowSec } from './score'
 import type { Frame, Hit } from './score'
 import { SpeedPicker, Stage } from './Stage'
 import { CameraView, useCamera } from './vision'
@@ -14,10 +14,11 @@ type Props = {
   judge: Judge
   cue: Cue
   audio: HTMLAudioElement
+  displayDelay: number
   close: () => void
 }
 
-export function Drill({ track, judge, cue, audio, close }: Props) {
+export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const { start, end } = drillRange(track, cue)
   const [time, setTime] = useState(start)
@@ -31,7 +32,7 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
 
   function check(frame: Frame, latency: number) {
     if (audio.paused || audio.seeking || latency >= 500) return
-    const t = audio.currentTime - (latency * audio.playbackRate) / 1000
+    const t = captureTime(audio, latency + displayDelay)
     if (!attempt.current && t < cue.time + windowSec) attempt.current = new Judge([cue])
     const current = attempt.current
     if (!current || current.hits.length) return
