@@ -447,7 +447,7 @@ export function Session({ initial, track, select, exit }: Props) {
             </button>
           </div>
           <div className="after-song">
-            {!practice && <Review judge={judge} />}
+            {!practice && <Review judge={judge} demo={demo} />}
             <button className="text" onClick={() => prepare(nextTrack)}>
               下一首 · {nextTrack.title} <ChevronRight />
             </button>

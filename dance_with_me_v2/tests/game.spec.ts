@@ -35,7 +35,8 @@ async function checkMirrorPosition(page: Page) {
   await expect(window).toBeInViewport({ ratio: 1 })
   const overlaps = await window.evaluate((element) => {
     const box = element.getBoundingClientRect()
-    const avoid = '.dancer, .total, .breakdown, .verdict, .target, .next, .hud, .warning, .count'
+    const avoid =
+      '.dancer, .total, .breakdown, .verdict, .verdict > *, .target, .next, .hud, .progress, .warning, .count'
     return [...document.querySelectorAll(avoid)]
       .filter((node) => {
         const rect = node.getBoundingClientRect()
@@ -89,6 +90,9 @@ test('Simulated play scores in sync and never records a personal best', async ({
   await expect(review).toBeVisible()
   await review.getByRole('slider').press('Home')
   await expect(review.getByRole('heading')).toHaveText('双臂平展')
+  await expect(review.getByText('目标动作')).toBeVisible()
+  await expect(review.getByText('模拟动作')).toBeVisible()
+  await expect(review.locator('canvas')).toHaveCount(2)
   await expect(review.locator('.factors')).toContainText('节拍 × 100%')
   await button(page, '下个动作').click()
   await expect(review.getByRole('heading')).toHaveText('屈肘亮相')
@@ -202,6 +206,16 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await finishSong(page)
   await expect(button(page, '再跳一次')).toBeVisible()
   await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await button(page, '动作复盘').click()
+  const review = page.getByRole('dialog', { name: '动作复盘' })
+  await review.getByRole('slider').press('Home')
+  await expect(review.getByText('你的动作')).toBeVisible()
+  await expect(review.locator('canvas')).toHaveCount(2)
+  await button(page, '下个易错动作').click()
+  await expect(review.getByRole('slider')).not.toHaveValue('1')
+  await review.getByRole('slider').press('End')
+  await expect(review.locator('.no-pose')).toBeVisible()
+  await button(page, '关闭复盘').click()
   await button(page, '返回曲库').click()
   await expect(page.getByText(/个人最佳/)).toBeVisible()
 })

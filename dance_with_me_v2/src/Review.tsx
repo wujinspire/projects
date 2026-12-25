@@ -2,10 +2,26 @@ import { ChevronLeft, ChevronRight, ListChecks, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { clock } from './catalog'
+import type { Pose } from './dance'
+import { parts, visible } from './score'
 import type { Judge } from './score'
 import { IconPose, Parts } from './Stage'
 
-export function Review({ judge }: { judge: Judge }) {
+function fitPose(pose: Pose) {
+  const points = parts
+    .map((key) => pose[key])
+    .filter(visible)
+    .flat()
+  const radius = Math.max(
+    320,
+    Math.abs(pose.head.x) + 50,
+    Math.abs(pose.head.y + 227) + 50,
+    ...points.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y + 235)) + 25),
+  )
+  return 320 / radius
+}
+
+export function Review({ judge, demo }: { judge: Judge; demo: boolean }) {
   const { hits, cues } = judge
   const dialog = useRef<HTMLDialogElement>(null)
   const [index, setIndex] = useState(
@@ -13,6 +29,11 @@ export function Review({ judge }: { judge: Judge }) {
   )
   const cue = cues[index]
   const hit = hits[index]
+  const pose = hit.pose
+  const label = demo ? '模拟动作' : '你的动作'
+  const scale = pose ? fitPose(pose) : 1
+  const missing = pose ? parts.map((key) => !visible(pose[key])) : Array(5).fill(true)
+  const weak = hits.find((h) => h.index > index && h.score < 90) ?? hits.find((h) => h.score < 90)
   const delay = Math.round(hit.delta * 1000)
   const timing =
     Math.abs(delay) < 50 ? '正拍' : (delay > 0 ? '晚 ' : '早 ') + Math.abs(delay) + ' ms'
@@ -33,8 +54,19 @@ export function Review({ judge }: { judge: Judge }) {
           {clock(cue.time)} · 第 {index + 1} / {hits.length} 个动作
         </div>
         <div className="review-pose">
-          <IconPose cue={cue} values={hit.parts} />
-          <div>
+          <figure>
+            <IconPose cue={cue} scale={scale} />
+            <figcaption>目标动作</figcaption>
+          </figure>
+          <figure>
+            {pose ? (
+              <IconPose cue={{ name: label, pose }} values={hit.parts} scale={scale} />
+            ) : (
+              <div className="no-pose">未入镜</div>
+            )}
+            <figcaption>{label}</figcaption>
+          </figure>
+          <div className="review-detail">
             <h2>{cue.name}</h2>
             <strong className={hit.grade}>
               {hit.grade} · {hit.score}/100
@@ -42,16 +74,14 @@ export function Review({ judge }: { judge: Judge }) {
             <p>{hit.hint || '保持这个节奏'}</p>
           </div>
         </div>
-        <Parts values={hit.parts} />
+        <Parts values={hit.parts} missing={missing} />
         <p className="factors">
           <span>
             节拍 × {Math.round(hit.rhythm * 100)}% {hit.rhythm > 0 && ' · ' + timing}
           </span>
           <span>动作变化 × {Math.round(hit.motion * 100)}%</span>
         </p>
-        <p className="note">
-          图中是目标动作，颜色表示各部位的匹配度。五项分值相加后，乘以节拍和动作变化系数。
-        </p>
+        <p className="note">取本拍最高分的一帧。颜色对应分值，未识别的部位留空。</p>
         <div className="scrub">
           <button
             className="circle"
@@ -77,6 +107,13 @@ export function Review({ judge }: { judge: Judge }) {
           >
             <ChevronRight />
           </button>
+        </div>
+        <div className="review-actions">
+          {weak && weak.index !== index && (
+            <button className="text skip-weak" onClick={() => setIndex(weak.index)}>
+              下个易错动作 <ChevronRight />
+            </button>
+          )}
         </div>
       </dialog>
     </>

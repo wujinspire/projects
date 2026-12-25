@@ -1,5 +1,6 @@
 import type { Limb, Point, Pose } from './dance'
 import { mid } from './dance'
+import { visible } from './score'
 
 type Pen = CanvasRenderingContext2D
 type Palette = [string, string, string, string]
@@ -225,6 +226,7 @@ export function pictogram(c: Pen, pose: Pose, active: boolean, colors?: string[]
   c.lineJoin = 'round'
   const limbs = [pose.leftArm, pose.rightArm, pose.leftLeg, pose.rightLeg]
   for (const [i, [a, b, d]] of limbs.entries()) {
+    if (!visible(limbs[i])) continue
     c.beginPath()
     c.moveTo(a.x, a.y)
     c.lineTo(b.x, b.y)
@@ -239,7 +241,7 @@ export function pictogram(c: Pen, pose: Pose, active: boolean, colors?: string[]
   path(c, 'M-47 -18L48 -18 39 148 -39 148Z', colors?.[4] ?? body)
   c.restore()
   ellipse(c, pose.head.x, pose.head.y - 8, 45, 45, body)
-  for (const [, , d] of limbs) {
+  for (const [, , d] of limbs.filter(visible)) {
     ellipse(c, d.x, d.y, 21, 21, colors ? ivory : marker)
   }
   c.restore()

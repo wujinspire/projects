@@ -30,17 +30,26 @@ type Props = {
 
 const rating = (value: number) => (value > 0.8 ? 'ok' : value > 0.5 ? 'fair' : 'bad')
 
-type IconProps = { cue: Cue; active?: boolean; values?: number[] }
+type IconProps = {
+  cue: Pick<Cue, 'pose' | 'name'>
+  active?: boolean
+  values?: number[]
+  scale?: number
+}
 
-export function IconPose({ cue, active = false, values }: IconProps) {
+export function IconPose({ cue, active = false, values, scale = 1 }: IconProps) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!.getContext('2d')!
     const style = getComputedStyle(c.canvas)
     const colors = values?.map((v) => style.getPropertyValue('--' + rating(v)))
     c.clearRect(0, 0, 240, 240)
+    c.save()
+    c.translate(120 * (1 - scale), 120 * (1 - scale))
+    c.scale(scale, scale)
     pictogram(c, cue.pose, active, colors)
-  }, [cue, active, values])
+    c.restore()
+  }, [cue, active, values, scale])
   return <canvas width="240" height="240" ref={ref} aria-label={cue.name} />
 }
 
@@ -86,7 +95,7 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
   return <canvas aria-label="领舞" className="dancer" ref={ref} />
 }
 
-export function Parts({ values }: { values?: number[] }) {
+export function Parts({ values, missing }: { values?: number[]; missing?: boolean[] }) {
   return (
     <div className="parts">
       {labels.map((label, i) => {
@@ -98,7 +107,11 @@ export function Parts({ values }: { values?: number[] }) {
               <b style={{ width: (v ?? 1) * 100 + '%' }} />
             </i>
             <strong>
-              {v === undefined ? weights[i] + '%' : Math.round(v * weights[i]) + '/' + weights[i]}
+              {missing?.[i]
+                ? '未识别'
+                : v === undefined
+                  ? weights[i] + '%'
+                  : Math.round(v * weights[i]) + '/' + weights[i]}
             </strong>
           </div>
         )

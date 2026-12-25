@@ -1,5 +1,5 @@
 import { clamp, mid } from './dance'
-import type { Body, Cue, Limb, Point } from './dance'
+import type { Body, Cue, Limb, Point, Pose } from './dance'
 
 export type Mark = { x: number; y: number; visibility?: number }
 export type Frame = {
@@ -38,6 +38,38 @@ export function visible(limb: Limb) {
   return limb.every((p) => p.v >= 0.5 && Number.isFinite(p.x) && Number.isFinite(p.y))
 }
 
+function tracked(limb: Limb, size: number) {
+  return (
+    visible(limb) && dist(limb[0], limb[1]) >= size * 0.1 && dist(limb[1], limb[2]) >= size * 0.1
+  )
+}
+
+export function reviewPose(body: Body, goal: Pose): Pose {
+  const [hip, neck] = torso(body)
+  const [base, top] = torso(goal)
+  const size = dist(hip, neck)
+  const scale = dist(base, top) / size
+  const project = (p: Point) => ({
+    x: base.x + (p.x - hip.x) * scale,
+    y: base.y + (p.y - hip.y) * scale,
+    v: p.v,
+  })
+  const limb = (points: Limb): Limb => {
+    const [a, b, c] = points
+    return [project(a), project(b), { ...project(c), v: tracked(points, size) ? 1 : 0 }]
+  }
+  const tilt = Math.atan2(neck.x - hip.x, hip.y - neck.y)
+  const shoulder = project(neck)
+  return {
+    leftArm: limb(body.leftArm),
+    rightArm: limb(body.rightArm),
+    leftLeg: limb(body.leftLeg),
+    rightLeg: limb(body.rightLeg),
+    head: { x: shoulder.x + Math.sin(tilt) * 59, y: shoulder.y - 60, v: 1 },
+    tilt,
+  }
+}
+
 export function guidance(body: Body | null, face = false) {
   if (!body) return face ? '退后，让肩膀和腰入镜' : '请站到镜头前，让全身入镜'
   if (!visible(body.leftLeg) || !visible(body.rightLeg)) return '退后一点，让双脚入镜'
@@ -57,8 +89,7 @@ function directions(limb: Limb) {
 }
 
 function limbScore(user: Limb, goal: Limb, leg: boolean, size: number) {
-  if (!visible(user) || dist(user[0], user[1]) < size * 0.1 || dist(user[1], user[2]) < size * 0.1)
-    return 0
+  if (!tracked(user, size)) return 0
   const [u, v] = directions(user)
   const [a, b] = directions(goal)
   const error = gap(u, a) * 0.45 + gap(v, b) * 0.4 + gap(u - v, a - b) * 0.15
@@ -73,6 +104,26 @@ export function compare(user: Body, goal: Body) {
   const lean = gap(angle(hip, neck), angle(...torso(goal)))
   scores.push(1 - clamp((lean - 0.085) / 0.45))
   return scores
+}
+
+function adjustment(user: Body, goal: Body, index: number) {
+  if (index === 4) {
+    const lean = angle(...torso(goal)) - angle(...torso(user))
+    return lean < 0 ? '身体向左倾一点' : '身体向右倾一点'
+  }
+  const limb = parts[index]
+  const label = labels[index]
+  if (!tracked(user[limb], dist(...torso(user)))) return '让' + label + '完整入镜'
+  const [a, b] = directions(user[limb])
+  const [c, d] = directions(goal[limb])
+  const bend = gap(a, b) - gap(c, d)
+  if (bend > 0.45) return label + '再伸直一点'
+  if (bend < -0.45) return label + '再弯一点'
+  const dx = Math.cos(c) + Math.cos(d) - Math.cos(a) - Math.cos(b)
+  const dy = Math.sin(c) + Math.sin(d) - Math.sin(a) - Math.sin(b)
+  if (Math.hypot(dx, dy) < 0.2) return '调整' + label + '方向'
+  if (Math.abs(dy) >= Math.abs(dx)) return label + (dy < 0 ? '抬高一点' : '放低一点')
+  return label + (dx < 0 ? '往左一点' : '往右一点')
 }
 
 function movement(previous: Body, user: Body, from: Body, to: Body) {
@@ -96,6 +147,7 @@ function movement(previous: Body, user: Body, from: Body, to: Body) {
 
 export type Hit = {
   index: number
+  pose: Pose | null
   score: number
   grade: string
   parts: number[]
@@ -144,15 +196,27 @@ export class Judge {
     const score = Math.round(shape * rhythm * motion)
     if (this.best && score < this.best.score) return
     if (this.best?.score === score && Math.abs(delta) >= Math.abs(this.best.delta)) return
-    const weakest = values.indexOf(Math.min(...values))
     let hint = guidance(body)
     if (!hint && score < 90) {
-      if (motion < 0.65) hint = '换个动作，跟上节奏'
-      else if (rhythm < 0.8) hint = delta > 0 ? '再早一点' : '再慢一点'
-      else hint = '注意' + labels[weakest]
+      if (motion < Math.min(rhythm, shape / 100)) hint = '换个动作，跟上节奏'
+      else if (rhythm < shape / 100) hint = delta > 0 ? '再早一点' : '再慢一点'
+      else {
+        const losses = values.map((value, i) => (1 - value) * weights[i])
+        hint = adjustment(body, cue.pose, losses.indexOf(Math.max(...losses)))
+      }
     }
     this.bestBody = body
-    this.best = { index, score, grade: grade(score), parts: values, delta, rhythm, motion, hint }
+    this.best = {
+      index,
+      score,
+      grade: grade(score),
+      parts: values,
+      delta,
+      rhythm,
+      motion,
+      hint,
+      pose: null,
+    }
   }
 
   advance(time: number) {
@@ -161,6 +225,7 @@ export class Judge {
       if (this.cues[index].time + windowSec >= time) return
       const hit = this.best ?? {
         index,
+        pose: null,
         score: 0,
         grade: 'MISS',
         parts: [0, 0, 0, 0, 0],
@@ -169,6 +234,7 @@ export class Judge {
         motion: 0,
         hint: '没有捕捉到动作',
       }
+      if (this.bestBody) hit.pose = reviewPose(this.bestBody, this.cues[index].pose)
       this.hits.push(hit)
       this.sum += hit.score
       this.combo = hit.score >= 52 ? this.combo + 1 : 0

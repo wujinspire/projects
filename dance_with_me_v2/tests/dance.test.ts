@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { chart, danceAt, target } from '../src/dance'
 import type { Body, Point, Pose } from '../src/dance'
-import { compare, handsUp, Judge, parts, readBody } from '../src/score'
+import { compare, handsUp, Judge, parts, readBody, visible } from '../src/score'
 import songs from '../src/tracks.json'
 
 const cues = chart(songs[0])
@@ -80,6 +80,55 @@ test('A noisy 20 Hz continuous performance beats an off-beat one', () => {
   console.log({ match, late, still: simulate(() => target('open')).score })
   assert.ok(match > 9500)
   assert.ok(late < match * 0.72)
+})
+
+test('Review shows the winning sample in the same orientation and scale as the goal', () => {
+  const judge = new Judge(cues)
+  for (const cue of cues) {
+    judge.sample(cue.time - 0.24, camera(target('rest')))
+    judge.sample(cue.time, camera(cue.pose))
+    judge.sample(cue.time + 0.3, camera(target('rest')))
+  }
+  judge.advance(Infinity)
+  for (const hit of judge.hits) {
+    const goal = cues[hit.index].pose
+    assert.ok(hit.pose)
+    assert.deepEqual(compare(hit.pose, goal), hit.parts)
+    for (const part of parts) {
+      const hand = hit.pose[part][2]
+      assert.ok(Math.hypot(hand.x - goal[part][2].x, hand.y - goal[part][2].y) < 0.001)
+    }
+  }
+})
+
+test('Review leaves missing limbs and uncaptured beats blank', () => {
+  const judge = new Judge(cues)
+  const partial = camera(cues[0].pose)
+  partial.leftArm[2].v = 0
+  judge.sample(cues[0].time, partial)
+  judge.advance(Infinity)
+  assert.equal(visible(judge.hits[0].pose!.leftArm), false)
+  assert.equal(judge.hits[0].parts[0], 0)
+  assert.equal(judge.hits[1].pose, null)
+})
+
+test('Coaching distinguishes timing, arm direction and elbow bend', () => {
+  function tip(pose: Pose, delta = 0) {
+    const judge = new Judge([cues[0]])
+    judge.sample(cues[0].time + delta, pose)
+    judge.advance(Infinity)
+    return judge.hits[0].hint
+  }
+  assert.equal(tip(target('open'), 0.21), '再早一点')
+  assert.equal(tip(target('open'), -0.2), '再慢一点')
+  assert.equal(tip(target('flex')), '左臂再伸直一点')
+  const pose = target('open')
+  pose.rightArm[1].y += 74
+  pose.rightArm[2].y += 148
+  assert.equal(tip(pose), '右臂抬高一点')
+  pose.rightArm[1].y -= 148
+  pose.rightArm[2].y -= 296
+  assert.equal(tip(pose), '右臂放低一点')
 })
 
 test('Only visible hands held above the shoulders can trigger a start', () => {
