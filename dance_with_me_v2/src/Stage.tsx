@@ -1,4 +1,5 @@
 import {
+  Camera,
   ChevronRight,
   Maximize,
   Pause,
@@ -8,7 +9,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { coach, pictogram } from './coach'
 import { clamp, danceAt } from './dance'
@@ -135,6 +136,21 @@ export function Stage({
   drill,
 }: Props) {
   const [muted, setMuted] = useState(audio.muted)
+  const toggleMirror = useEffectEvent(() => mirror?.toggle())
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMirror()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  const mirrorLabel = practice
+    ? mirror?.visible
+      ? '关闭练习摄像头'
+      : '开启练习摄像头'
+    : mirror?.visible
+      ? '隐藏小窗'
+      : '显示小窗'
   const period = 60 / track.bpm
   const cues = drill
     ? judge.cues.filter((cue) => cue.time >= drill.start - 0.001 && cue.time < drill.end - 0.001)
@@ -179,14 +195,14 @@ export function Stage({
         {mirror && (
           <button
             className="circle mirror-switch"
-            title={mirror.visible ? '隐藏小窗 (M)' : '显示小窗 (M)'}
-            aria-label={mirror.visible ? '隐藏小窗' : '显示小窗'}
+            title={mirrorLabel + ' (M)'}
+            aria-label={mirrorLabel}
             aria-keyshortcuts="M"
             aria-pressed={mirror.visible}
             onClick={mirror.toggle}
           >
-            <PictureInPicture2 />
-            <span>小窗</span>
+            {practice ? <Camera /> : <PictureInPicture2 />}
+            <span>{practice ? '镜像' : '小窗'}</span>
           </button>
         )}
         <button

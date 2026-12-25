@@ -36,7 +36,8 @@ async function checkMirrorPosition(page: Page) {
   const overlaps = await window.evaluate((element) => {
     const box = element.getBoundingClientRect()
     const avoid =
-      '.dancer, .total, .breakdown, .verdict, .verdict > *, .target, .next, .hud, .progress, .warning, .count'
+      '.dancer, .total, .breakdown, .verdict, .verdict > *, .target, .next, .hud, ' +
+      '.progress, .warning, .count, .drill-controls'
     return [...document.querySelectorAll(avoid)]
       .filter((node) => {
         const rect = node.getBoundingClientRect()
@@ -100,7 +101,10 @@ test('Simulated play scores in sync and never records a personal best', async ({
   await expect(button(page, '下个动作')).toBeDisabled()
   await page.keyboard.press('Escape')
   await expect(review).toBeHidden()
-  await button(page, '返回曲库').click()
+  expect(await page.evaluate(() => localStorage.getItem('best-1'))).toBeNull()
+  await button(page, /下一首/).click()
+  await expect(button(page, '模拟跟跳')).toBeVisible()
+  await button(page, '返回').click()
   await expect(page.getByText(/个人最佳/)).toHaveCount(0)
 })
 
@@ -139,7 +143,17 @@ test('Review drills loop the selected passage and leave results intact', async (
   await slider.press('Home')
   await button(page, '练这一段').click()
   await expect.poll(() => currentTime(page)).toBeLessThan(6)
+  await page.context().grantPermissions(['camera'])
+  await expect(page.locator('.self-view')).toHaveCount(0)
+  await page.keyboard.press('m')
+  const video = drill.locator('video.mirror')
+  await expect(video).toBeVisible()
+  const track = await video.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  await checkMirrorPosition(page)
   await button(page, '返回复盘').click()
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
   await expect(slider).toHaveValue('1')
   await expect(player(page)).toHaveJSProperty('playbackRate', 1)
   await button(page, '关闭复盘').click()
@@ -149,6 +163,62 @@ test('Review drills loop the selected passage and leave results intact', async (
   await expect(player(page)).toHaveJSProperty('playbackRate', 1)
 })
 
+test('Free practice releases the optional mirror and never loads pose detection', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  const vision: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/vision/')) vision.push(request.url())
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, '自由练习').click()
+  const video = page.locator('video')
+  await expect(video).toHaveJSProperty('srcObject', null)
+  await button(page, '开启练习摄像头').click()
+  await expect(page.locator('.self-view video.mirror')).toBeVisible()
+  await checkMirrorPosition(page)
+  const track = await video.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  await button(page, '暂停').click()
+  await button(page, '继续').click()
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('live')
+  await page.keyboard.press('m')
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await expect(video).toHaveJSProperty('srcObject', null)
+  await page.keyboard.press('m')
+  await expect(page.locator('.self-view video.mirror')).toBeVisible()
+  await finishSong(page)
+  await expect(page.getByText('练习完成')).toBeVisible()
+  await expect(video).toHaveJSProperty('srcObject', null)
+  await button(page, /下一首/).click()
+  await expect(page.getByRole('heading', { name: 'Laser Loop' })).toBeVisible()
+  await expect(button(page, '自由练习')).toBeVisible()
+  await expect(video).toHaveJSProperty('srcObject', null)
+  expect(vision).toEqual([])
+})
+
+test('Switching from camera setup to free practice keeps a working mirror', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await button(page, '先自由练习').click()
+  const mirror = page.locator('.self-view video.mirror')
+  await expect(mirror).toBeVisible()
+  await expect
+    .poll(() => mirror.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0.5)
+  await expect(page.locator('.total')).toHaveCount(0)
+  await button(page, '关闭练习摄像头').click()
+  await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+})
+
 test('Denying camera access still allows unscored practice', async ({ page, context }) => {
   await context.grantPermissions([])
   await button(page, '开始跳舞').click()
@@ -156,6 +226,10 @@ test('Denying camera access still allows unscored practice', async ({ page, cont
   await expect(page.getByText(/无法打开摄像头/)).toBeVisible()
   await button(page, '先自由练习').click()
   await expect(page.getByLabel('领舞')).toBeVisible()
+  await button(page, '开启练习摄像头').click()
+  await expect(page.getByText(/无法打开摄像头/)).toBeVisible()
+  await button(page, '关闭练习摄像头').click()
+  await expect(page.locator('.self-view')).toHaveCount(0)
   await expect(page.locator('.total')).toHaveCount(0)
   await expect(player(page)).toHaveJSProperty('paused', false)
   await finishSong(page)

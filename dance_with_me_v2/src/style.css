@@ -750,6 +750,9 @@ dialog p {
   height: 100%;
   display: grid;
   place-items: center;
+  padding: 4px;
+  text-align: center;
+  text-wrap: balance;
   color: var(--muted);
   font-size: clamp(12px, 1.2vw, 20px);
 }

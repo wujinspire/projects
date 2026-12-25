@@ -21,7 +21,7 @@ import { empty, guidance, handsUp, Judge } from './score'
 import type { Frame } from './score'
 import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
-import { Code, Signal, useCamera, usePair, useStayAwake } from './vision'
+import { CameraView, Code, Signal, useCamera, usePair, useStayAwake } from './vision'
 
 type Mode = 'choose' | 'local' | 'phone' | 'practice' | 'demo'
 type State = 'setup' | 'playing' | 'paused' | 'result'
@@ -81,7 +81,8 @@ export function Session({ initial, track, select, exit }: Props) {
       judge.sample(sampleTime, frame.body)
     }
   }
-  const cam = useCamera(mode === 'local' && state !== 'result', capture)
+  const local = mode === 'local' || (practice && showSelf)
+  const cam = useCamera(local && state !== 'result', practice ? undefined : capture)
   const phone = usePair(remote, capture, (action) => {
     if (action === 'preview-on') setShowSelf(true)
     if (action === 'pause' && state === 'playing') pause()
@@ -92,12 +93,12 @@ export function Session({ initial, track, select, exit }: Props) {
   const status = remote ? phone.status : cam.status
   const ready = !status && reading !== null
   const showPreview = state === 'setup' || (showSelf && state !== 'result')
-  const localPreview = mode === 'local' && cam.streaming && showPreview
+  const localPreview = local && showPreview && (cam.streaming || (practice && state === 'playing'))
   const shared = remote && !status && phone.preview !== null
   const phonePreview = shared && showPreview
   const mirror = localPreview || phonePreview
   const inset = mirror && state === 'playing'
-  const canToggle = mode === 'local' || shared
+  const canToggle = mode === 'local' || practice || shared
   const hint = guidance(frame.body, frame.face)
 
   function toggleMirror() {
@@ -106,6 +107,10 @@ export function Session({ initial, track, select, exit }: Props) {
   }
 
   function prepare(song: Track) {
+    if (practice || demo) {
+      change('choose')
+      setShowSelf(true)
+    }
     select(song)
     setTime(0)
     setFrame(null)
@@ -129,6 +134,9 @@ export function Session({ initial, track, select, exit }: Props) {
     }
     lastSample.current = player.currentTime
     setError('')
+    if (next === 'practice' && (mode !== 'practice' || state === 'result')) {
+      setShowSelf(mode === 'local' && cam.streaming)
+    }
     change(next)
     setState('playing')
     phone.peer.current?.send({ action: 'playing' })
@@ -210,9 +218,6 @@ export function Session({ initial, track, select, exit }: Props) {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') state === 'playing' ? pause() : back()
-      if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (state === 'playing' && canToggle) toggleMirror()
-      }
       if (e.code !== 'Space' || e.repeat || e.target instanceof HTMLButtonElement) return
       if (state === 'playing') pause()
       else if (state === 'paused' && (demo || practice || ready)) start(mode, true)
@@ -226,7 +231,7 @@ export function Session({ initial, track, select, exit }: Props) {
       window.removeEventListener('keydown', key)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [state, mode, status, ready, track, canToggle, showSelf])
+  }, [state, mode, status, ready, track])
 
   return (
     <main
@@ -240,11 +245,7 @@ export function Session({ initial, track, select, exit }: Props) {
         onEnded={state === 'playing' ? finish : undefined}
       />
       <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>
-        <video
-          {...cam.videoProps}
-          className={localPreview ? 'mirror' : 'capture'}
-          aria-hidden={!localPreview}
-        />
+        <CameraView cam={cam} visible={localPreview} />
         {phonePreview &&
           (phone.preview ? (
             <img className="mirror" alt="手机镜像预览" src={phone.preview} />

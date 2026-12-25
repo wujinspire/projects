@@ -33,16 +33,22 @@ export function useStayAwake() {
   }, [])
 }
 
-export function useCamera(active: boolean, receive: Capture) {
+export function useCamera(active: boolean, receive?: Capture) {
   const video = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
   const [status, setStatus] = useState('等待摄像头')
   const [retry, setRetry] = useState(0)
   const fn = useRef(receive)
   fn.current = receive
+  const scoring = !!receive
   useEffect(() => {
-    if (active) return camera(video.current!, (...args) => fn.current(...args), setStatus)
-  }, [active, retry])
+    if (!active) return
+    return camera(
+      video.current!,
+      setStatus,
+      scoring ? (...args) => fn.current?.(...args) : undefined,
+    )
+  }, [active, retry, scoring])
   const videoProps = {
     ref: video,
     autoPlay: true,
@@ -53,6 +59,26 @@ export function useCamera(active: boolean, receive: Capture) {
     onEmptied: () => setStreaming(false),
   }
   return { video, videoProps, streaming, status, retry: () => setRetry((n) => n + 1) }
+}
+
+export function CameraView({
+  cam,
+  visible,
+}: {
+  cam: ReturnType<typeof useCamera>
+  visible: boolean
+}) {
+  const live = visible && cam.streaming
+  return (
+    <>
+      <video {...cam.videoProps} className={live ? 'mirror' : 'capture'} aria-hidden={!live} />
+      {visible && !live && (
+        <div className="waiting-preview" role="status">
+          {cam.status || '等待摄像头画面…'}
+        </div>
+      )}
+    </>
+  )
 }
 
 export function usePair(active: boolean, capture: Capture, control: (action: string) => void) {

@@ -4,10 +4,10 @@ export type Capture = (frame: Frame, latency: number) => void
 
 export function camera(
   video: HTMLVideoElement,
-  capture: Capture,
   status: (message: string) => void,
+  capture?: Capture,
 ) {
-  if (!navigator.mediaDevices?.getUserMedia || !window.OffscreenCanvas) {
+  if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
     status('请用新版浏览器，通过 HTTPS 或 localhost 打开')
     return () => {}
   }
@@ -20,7 +20,7 @@ export function camera(
   function stop() {
     stopped = true
     stream?.getTracks().forEach((t) => t.stop())
-    video.srcObject = null
+    if (video.srcObject === stream) video.srcObject = null
     worker?.terminate()
     cancelAnimationFrame(raf)
   }
@@ -51,6 +51,7 @@ export function camera(
     video.srcObject = media
     await video.play()
     if (stopped) return
+    if (!capture) return status('')
     status('正在加载动作识别…')
     worker = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
     worker.onerror = () => fail('视觉模型出错，请用新版浏览器重试')

@@ -7,6 +7,7 @@ import type { Cue, Track } from './dance'
 import { empty } from './score'
 import type { Judge } from './score'
 import { Stage } from './Stage'
+import { CameraView, useCamera } from './vision'
 
 type Props = {
   track: Track
@@ -23,6 +24,8 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
   const [round, setRound] = useState(1)
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(0.75)
+  const [showSelf, setShowSelf] = useState(false)
+  const cam = useCamera(showSelf)
 
   function toggle() {
     if (audio.paused) void audio.play().catch(() => setPaused(true))
@@ -71,7 +74,7 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
   return (
     <dialog
       ref={dialog}
-      className="drill game center playing"
+      className={'drill game center playing' + (showSelf ? ' with-mirror' : '')}
       aria-label="分段练习"
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
       onClose={close}
@@ -82,12 +85,16 @@ export function Drill({ track, judge, cue, audio, close }: Props) {
         }
       }}
     >
+      <div className={showSelf ? 'self-view' : 'camera-root'}>
+        <CameraView cam={cam} visible={showSelf} />
+      </div>
       <Stage
         {...{ track, judge, time, audio }}
         practice
         demo={false}
         frame={empty}
         pause={toggle}
+        mirror={{ visible: showSelf, toggle: () => setShowSelf(!showSelf) }}
         drill={{ cue, start, end, paused }}
       />
       <aside className="drill-controls">
