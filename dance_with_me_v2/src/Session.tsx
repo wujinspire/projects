@@ -233,7 +233,12 @@ export function Session({ initial, track, select, exit }: Props) {
       className={'game center ' + state + (inset ? ' with-mirror' : '')}
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
-      <audio ref={audio} preload="auto" src={music(track)} onEnded={finish} />
+      <audio
+        ref={audio}
+        preload="auto"
+        src={music(track)}
+        onEnded={state === 'playing' ? finish : undefined}
+      />
       <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>
         <video
           {...cam.videoProps}
@@ -447,7 +452,7 @@ export function Session({ initial, track, select, exit }: Props) {
             </button>
           </div>
           <div className="after-song">
-            {!practice && <Review judge={judge} demo={demo} />}
+            {!practice && <Review {...{ judge, demo, track }} audio={audio.current!} />}
             <button className="text" onClick={() => prepare(nextTrack)}>
               下一首 · {nextTrack.title} <ChevronRight />
             </button>

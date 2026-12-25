@@ -128,6 +128,12 @@ export function target(step: Step): Pose {
   return rig(move(step).shape)
 }
 
+export function drillRange(track: Track, cue: Cue) {
+  const period = 60 / track.bpm
+  const end = Math.min(track.duration - 0.15, cue.time + 4 * period)
+  return { start: end - 8 * period, end }
+}
+
 export function chart(track: Track): Cue[] {
   const cues: Cue[] = []
   let beat = 8

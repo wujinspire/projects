@@ -3,6 +3,7 @@ import {
   Maximize,
   Pause,
   PictureInPicture2,
+  Play,
   Volume2,
   VolumeX,
   Zap,
@@ -26,6 +27,7 @@ type Props = {
   pause: () => void
   audio: HTMLAudioElement
   mirror?: { visible: boolean; toggle: () => void }
+  drill?: { start: number; end: number; cue: Cue; paused: boolean }
 }
 
 const rating = (value: number) => (value > 0.8 ? 'ok' : value > 0.5 ? 'fair' : 'bad')
@@ -120,33 +122,58 @@ export function Parts({ values, missing }: { values?: number[]; missing?: boolea
   )
 }
 
-export function Stage({ track, judge, time, frame, practice, demo, pause, audio, mirror }: Props) {
+export function Stage({
+  track,
+  judge,
+  time,
+  frame,
+  practice,
+  demo,
+  pause,
+  audio,
+  mirror,
+  drill,
+}: Props) {
   const [muted, setMuted] = useState(audio.muted)
   const period = 60 / track.bpm
-  const next = judge.cues.findIndex((cue) => cue.time > time - 0.18)
-  const target = next >= 0 ? judge.cues[next] : null
-  const upcoming = next >= 0 ? judge.cues[next + 1] : null
+  const cues = drill
+    ? judge.cues.filter((cue) => cue.time >= drill.start - 0.001 && cue.time < drill.end - 0.001)
+    : judge.cues
+  const next = cues.findIndex((cue) => cue.time > time - 0.18)
+  const index = next < 0 && drill ? 0 : next
+  const target = cues[index]
+  const upcoming = target && (cues[index + 1] ?? (drill && cues[0]))
+  const wrap = next < 0 && drill ? drill.end - drill.start : 0
+  const progress = drill ? (time - drill.start) / (drill.end - drill.start) : time / track.duration
   const beats = (judge.cues[0].time - time) / period
   const hit = judge.hits.at(-1)
   const focus = hit && time - judge.cues[hit.index].time < 1.4
-  const remaining = target ? clamp((target.time - time) / (period * 2)) : 0
+  const remaining = target ? clamp((target.time + wrap - time) / (period * 2)) : 0
   const hint = guidance(frame.body, frame.face)
   return (
     <>
       <Dancer {...{ track, judge, audio }} />
       <div className="hud">
         <div className="song-title">
-          <b>{track.title}</b>
+          <b>{drill ? drill.cue.name : track.title}</b>
           <small>
-            {demo ? '模拟跟跳 · 不记纪录' : practice ? '自由练习 · 不计分' : '镜像跟跳'}
+            {drill
+              ? '8 拍循环 · 不计分'
+              : demo
+                ? '模拟跟跳 · 不记纪录'
+                : practice
+                  ? '自由练习 · 不计分'
+                  : '镜像跟跳'}
           </small>
         </div>
         <div className="progress">
           <div>
-            <i style={{ width: clamp(time / track.duration) * 100 + '%' }} />
+            <i style={{ width: clamp(progress) * 100 + '%' }} />
           </div>
           <span>
-            {clock(time)} / {clock(track.duration)}
+            {drill
+              ? clock(drill.start) + ' – ' + clock(drill.end)
+              : clock(time) + ' / ' + clock(track.duration)}
           </span>
         </div>
         {mirror && (
@@ -185,8 +212,8 @@ export function Stage({ track, judge, time, frame, practice, demo, pause, audio,
             <Maximize />
           </button>
         )}
-        <button className="circle" aria-label="暂停" onClick={pause}>
-          <Pause fill="currentColor" />
+        <button className="circle" aria-label={drill?.paused ? '继续' : '暂停'} onClick={pause}>
+          {drill?.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
         </button>
       </div>
       {!practice && (
@@ -213,8 +240,11 @@ export function Stage({ track, judge, time, frame, practice, demo, pause, audio,
       )}
       <div className="cues">
         {target && (
-          <div className="target">
-            <label>{remaining < 0.1 ? '现在！' : '准备'}</label>
+          <div className={target === drill?.cue ? 'target featured' : 'target'}>
+            <label>
+              {target === drill?.cue && '重点 · '}
+              {remaining < 0.1 ? '现在！' : '准备'}
+            </label>
             <div
               className="ring"
               style={{
@@ -236,7 +266,7 @@ export function Stage({ track, judge, time, frame, practice, demo, pause, audio,
           </div>
         )}
       </div>
-      {beats > 0 && (
+      {!drill && beats > 0 && (
         <div className="count" key={Math.ceil(beats)}>
           {beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
         </div>

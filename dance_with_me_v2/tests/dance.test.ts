@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { chart, danceAt, target } from '../src/dance'
+import { chart, danceAt, drillRange, target } from '../src/dance'
 import type { Body, Point, Pose } from '../src/dance'
 import { compare, handsUp, Judge, parts, readBody, visible } from '../src/score'
 import songs from '../src/tracks.json'
@@ -24,6 +24,16 @@ test('Playback and score use the same poses at all hits', () => {
       assert.deepEqual(compare(drawn, cue.pose), [1, 1, 1, 1, 1])
       assert.notEqual(dance[i - 1]?.step, cue.step)
       assert.ok(!i || cue.time - dance[i - 1].time > 0.69)
+    }
+  }
+})
+
+test('Every cue fits inside an eight-beat loop, including the last one', () => {
+  for (const track of songs) {
+    for (const cue of chart(track)) {
+      const { start, end } = drillRange(track, cue)
+      assert.ok(start > 0 && start < cue.time && cue.time < end && end < track.duration)
+      assert.ok(Math.abs(((end - start) * track.bpm) / 60 - 8) < 0.001)
     }
   }
 })

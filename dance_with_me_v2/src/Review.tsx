@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, ListChecks, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListChecks, Repeat, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { clock } from './catalog'
-import type { Pose } from './dance'
+import type { Pose, Track } from './dance'
+import { Drill } from './Drill'
 import { parts, visible } from './score'
 import type { Judge } from './score'
 import { IconPose, Parts } from './Stage'
@@ -21,9 +22,12 @@ function fitPose(pose: Pose) {
   return 320 / radius
 }
 
-export function Review({ judge, demo }: { judge: Judge; demo: boolean }) {
+type Props = { judge: Judge; demo: boolean; track: Track; audio: HTMLAudioElement }
+
+export function Review({ judge, demo, track, audio }: Props) {
   const { hits, cues } = judge
   const dialog = useRef<HTMLDialogElement>(null)
+  const [practicing, setPracticing] = useState(false)
   const [index, setIndex] = useState(
     () => hits.reduce((worst, h) => (h.score < worst.score ? h : worst)).index,
   )
@@ -114,8 +118,12 @@ export function Review({ judge, demo }: { judge: Judge; demo: boolean }) {
               下个易错动作 <ChevronRight />
             </button>
           )}
+          <button className="primary" onClick={() => setPracticing(true)}>
+            <Repeat /> 练这一段
+          </button>
         </div>
       </dialog>
+      {practicing && <Drill {...{ track, judge, cue, audio }} close={() => setPracticing(false)} />}
     </>
   )
 }
