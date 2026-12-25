@@ -185,12 +185,13 @@ export class Judge {
     return Math.round((this.sum * 100) / this.cues.length)
   }
 
-  sample(time: number, body: Body | null) {
-    this.advance(time)
+  sample(time: number, body: Body | null, displayDelayMs = 0) {
+    const adjusted = time - displayDelayMs / 1000
+    this.advance(adjusted)
     const index = this.hits.length
     const cue = this.cues[index]
     if (!body || !cue) return
-    const delta = time - cue.time
+    const delta = adjusted - cue.time
     if (Math.abs(delta) > windowSec) return
     const values = compare(body, cue.pose)
     const shape = values.reduce((total, v, i) => total + v * weights[i], 0)

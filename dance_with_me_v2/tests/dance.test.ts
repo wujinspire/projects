@@ -92,6 +92,32 @@ test('A noisy 20 Hz continuous performance beats an off-beat one', () => {
   assert.ok(late < match * 0.72)
 })
 
+test('Casting delay shifts sample timing without widening the timing window', () => {
+  function perform(delay: number, compensation: number) {
+    const judge = new Judge(cues)
+    for (const cue of cues) judge.sample(cue.time + delay, cue.pose, compensation)
+    judge.advance(Infinity)
+    return judge
+  }
+  const delayed = perform(0.25, 0)
+  assert.ok(delayed.score < 8000)
+  const synced = perform(0.25, 250)
+  assert.equal(synced.score, 10000)
+  assert.equal(synced.longest, cues.length)
+  assert.ok(perform(0, 250).score < delayed.score)
+  assert.equal(perform(0.65, 250).score, 0)
+
+  const judge = new Judge(cues.slice(0, 2))
+  judge.sample(cues[0].time + 0.25, cues[0].pose)
+  judge.advance(cues[0].time + 0.5)
+  judge.sample(cues[1].time + 0.25, cues[1].pose, 250)
+  judge.advance(Infinity)
+  assert.deepEqual(
+    judge.hits.map((h) => h.score),
+    [delayed.hits[0].score, 100],
+  )
+})
+
 test('Review shows the winning sample in the same orientation and scale as the goal', () => {
   const judge = new Judge(cues)
   for (const cue of cues) {

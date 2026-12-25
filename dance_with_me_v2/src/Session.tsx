@@ -37,6 +37,7 @@ export function Session({ initial, track, select, exit }: Props) {
   const [state, setState] = useState<State>('setup')
   const [reading, setFrame] = useState<Frame | null>(null)
   const [showSelf, setShowSelf] = useState(true)
+  const [displayDelay, setDisplayDelay] = useState(0)
   const frame = reading ?? empty
   const [time, setTime] = useState(0)
   const [error, setError] = useState('')
@@ -78,7 +79,7 @@ export function Session({ initial, track, select, exit }: Props) {
       const sampleTime = audio.current!.currentTime - latency / 1000
       if (sampleTime < lastSample.current) return
       lastSample.current = sampleTime
-      judge.sample(sampleTime, frame.body)
+      judge.sample(sampleTime, frame.body, displayDelay)
     }
   }
   const local = mode === 'local' || (practice && showSelf)
@@ -377,6 +378,22 @@ export function Session({ initial, track, select, exit }: Props) {
             </div>
             <h2>已暂停</h2>
             {error && <p role="alert">{error}</p>}
+            {!practice && !demo && ready && (
+              <details className="delay">
+                <summary>投屏延迟补偿 · {displayDelay} ms</summary>
+                <p>跟着电视跳却总被判晚时，逐步调高。只影响接下来的评分。</p>
+                <input
+                  type="range"
+                  aria-label="投屏延迟补偿"
+                  aria-valuetext={displayDelay + ' 毫秒'}
+                  min={0}
+                  max={300}
+                  step={25}
+                  value={displayDelay}
+                  onChange={(e) => setDisplayDelay(+e.target.value)}
+                />
+              </details>
+            )}
             {!practice && !demo && !ready ? (
               <>
                 <p role="status">{status || '摄像头信号中断，正在等待画面恢复'}</p>

@@ -704,6 +704,45 @@ dialog p {
   display: flex;
   margin: 6px auto -8px;
 }
+.delay {
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #12102b99;
+}
+.delay summary {
+  color: var(--mint);
+  cursor: pointer;
+}
+.delay input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  height: 32px;
+  accent-color: var(--mint);
+}
+@media (max-height: 570px) {
+  .paused .delay p {
+    margin: 4px 0;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .paused .twins {
+    margin-top: 10px;
+  }
+  .paused .sheet {
+    padding: 12px;
+  }
+  .paused .sheet h2 {
+    font-size: 21px;
+    margin: 4px 0;
+  }
+  .paused .kicker {
+    display: none;
+  }
+  .paused .mirror-layout .mirror {
+    max-height: 32dvh;
+  }
+}
 .game {
   background-size: cover;
   background-position: center;
