@@ -1226,6 +1226,18 @@ dialog p {
   font-size: 1.45em;
   color: var(--mint);
 }
+.drill-check,
+.drill-rating {
+  display: grid;
+  gap: 0.3em;
+}
+.drill-rating {
+  gap: 0;
+  text-wrap: balance;
+}
+.drill-rating span {
+  font-size: 0.95em;
+}
 .drill-controls div {
   display: flex;
   gap: 4px;
@@ -1257,6 +1269,20 @@ dialog p {
   .drill-controls div button {
     flex: auto;
     height: min(10dvh, 40px);
+  }
+  .drill .drill-controls {
+    gap: 5px;
+    top: 18%;
+  }
+}
+@media (max-height: 395px) and (orientation: landscape) {
+  .drill .drill-controls {
+    font-size: 12px;
+    gap: 4px;
+    padding: 6px;
+  }
+  .drill .drill-controls div button {
+    height: 9dvh;
   }
 }
 @media (orientation: portrait) {
@@ -1720,6 +1746,22 @@ dialog p {
   }
   .training.with-mirror {
     --mirror-top: max(11%, 88px);
+  }
+  .drill-check {
+    position: fixed;
+    left: 4%;
+    top: max(10%, 81px);
+    width: min(51%, 260px);
+    padding: 5px;
+    border-radius: 16px;
+    background: #120f32de;
+  }
+  .drill-check .secondary {
+    --size: 2.6em;
+  }
+  .drill .dancer {
+    top: max(22%, 130px);
+    height: min(54%, calc(76% - 130px));
   }
   .training .count {
     top: max(11%, 85px);

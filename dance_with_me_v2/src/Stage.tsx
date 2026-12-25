@@ -28,8 +28,9 @@ type Props = {
   demo: boolean
   pause: () => void
   audio: HTMLAudioElement
+  seek?: (seconds: number) => void
   mirror?: { visible: boolean; toggle: () => void }
-  drill?: { start: number; end: number; cue: Cue; paused: boolean }
+  drill?: { start: number; end: number; cue: Cue; paused: boolean; checking: boolean }
 }
 
 const rating = (value: number) => (value > 0.8 ? 'ok' : value > 0.5 ? 'fair' : 'bad')
@@ -162,6 +163,7 @@ export function Stage({
   demo,
   pause,
   audio,
+  seek,
   mirror,
   drill,
 }: Props) {
@@ -174,7 +176,8 @@ export function Stage({
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const mirrorLabel = practice
+  const cameraOnly = practice && !drill?.checking
+  const mirrorLabel = cameraOnly
     ? mirror?.visible
       ? '关闭练习摄像头'
       : '开启练习摄像头'
@@ -182,7 +185,6 @@ export function Stage({
       ? '隐藏小窗'
       : '显示小窗'
   const period = 60 / track.bpm
-  const free = practice && !drill
   const cues = drill
     ? judge.cues.filter((cue) => cue.time >= drill.start - 0.001 && cue.time < drill.end - 0.001)
     : judge.cues
@@ -205,7 +207,9 @@ export function Stage({
           <b>{drill ? drill.cue.name : track.title}</b>
           <small>
             {drill
-              ? '8 拍循环 · 不计分'
+              ? drill.checking
+                ? '重点动作 · 不记纪录'
+                : '8 拍循环 · 不计分'
               : demo
                 ? '模拟跟跳 · 不记纪录'
                 : practice
@@ -214,7 +218,7 @@ export function Stage({
           </small>
         </div>
         <div className="progress">
-          {free ? (
+          {seek ? (
             <input
               type="range"
               aria-label="练习进度"
@@ -223,9 +227,7 @@ export function Stage({
               max={track.duration}
               step={0.1}
               value={time}
-              onChange={(e) => {
-                audio.currentTime = +e.target.value
-              }}
+              onChange={(e) => seek(+e.target.value)}
             />
           ) : (
             <div>
@@ -247,8 +249,8 @@ export function Stage({
             aria-pressed={mirror.visible}
             onClick={mirror.toggle}
           >
-            {practice ? <Camera /> : <PictureInPicture2 />}
-            <span>{practice ? '镜像' : '小窗'}</span>
+            {cameraOnly ? <Camera /> : <PictureInPicture2 />}
+            <span>{cameraOnly ? '镜像' : '小窗'}</span>
           </button>
         )}
         <button
@@ -278,15 +280,13 @@ export function Stage({
           {drill?.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
         </button>
       </div>
-      {free && (
+      {seek && (
         <aside className="drill-controls">
           <strong>练习速度</strong>
           <SpeedPicker audio={audio} />
           <button
             className="secondary"
-            onClick={() => {
-              audio.currentTime = Math.max(0, audio.currentTime - period * 8)
-            }}
+            onClick={() => seek(Math.max(0, audio.currentTime - period * 8))}
           >
             <Rewind /> 回退八拍
           </button>

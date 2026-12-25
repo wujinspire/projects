@@ -19,6 +19,29 @@ async function finishSong(page: Page) {
   })
 }
 
+async function mockCamera(page: Page) {
+  const photo = readFileSync('.studio/pose.jpg').toString('base64')
+  await page.evaluate(async (src) => {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 960
+    canvas.height = 640
+    const context = canvas.getContext('2d')!
+    navigator.mediaDevices.getUserMedia = async () => {
+      function draw() {
+        if (document.body.dataset.covered) context.fillRect(0, 0, 960, 640)
+        else if (document.querySelector('.playing')) context.drawImage(image, 0, 0, 960, 640)
+        else context.drawImage(image, 382, 183, 240, 160, 0, 0, 960, 640)
+        requestAnimationFrame(draw)
+      }
+      draw()
+      return canvas.captureStream(20)
+    }
+  }, 'data:image/jpeg;base64,' + photo)
+}
+
 async function startCamera(page: Page) {
   await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
   await expect(page.getByText(/已检测到人脸|正面入镜/)).toBeVisible()
@@ -39,7 +62,7 @@ async function checkMirrorPosition(page: Page) {
     const box = element.getBoundingClientRect()
     const avoid =
       '.dancer, .total, .breakdown, .verdict, .verdict > *, .target, .next, .hud, ' +
-      '.progress, .warning, .count, .drill-controls'
+      '.progress, .warning, .count, .drill-controls, .drill-check'
     return [...document.querySelectorAll(avoid)]
       .filter((node) => {
         const rect = node.getBoundingClientRect()
@@ -209,6 +232,53 @@ test('Review drills loop the selected passage and leave results intact', async (
   await expect(player(page)).toHaveJSProperty('playbackRate', 1)
 })
 
+test('Single-beat practice checks each loop independently and preserves the original score', async ({
+  page,
+}) => {
+  test.setTimeout(100_000)
+  await mockCamera(page)
+  await button(page, '开始跳舞').click()
+  await button(page, '模拟跟跳').click()
+  await expectScore(page)
+  await finishSong(page)
+  const score = await page.locator('.final-score').innerText()
+  await button(page, '动作复盘').click()
+  await page.getByRole('slider').press('Home')
+  await button(page, '练这一段').click()
+  const drill = page.getByRole('dialog', { name: '分段练习' })
+  await button(page, '单拍评分').click()
+  const video = drill.locator('video')
+  await expect(video).toBeVisible()
+  const track = await video.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  const points = drill.locator('.drill-rating strong')
+  const scored = /^[1-9]\d* \/ 100$/
+  await expect(points).toHaveText(scored, modelLoad)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await checkMirrorPosition(page)
+  await button(page, '隐藏小窗').click()
+  await expect(video).toHaveCSS('opacity', '0')
+  await button(page, '1×').click()
+  await page.evaluate(() => {
+    document.body.dataset.covered = 'true'
+  })
+  await expect(points).toHaveText('0 / 100')
+  await expect(drill.getByText('没有捕捉到动作')).toBeVisible()
+  await button(page, '0.5×').click()
+  await page.evaluate(() => {
+    delete document.body.dataset.covered
+  })
+  await expect(points).toHaveText(scored, { timeout: 22_000 })
+  await button(page, '停止评分').click()
+  await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await expect(points).toHaveCount(0)
+  await button(page, '返回复盘').click()
+  await button(page, '关闭复盘').click()
+  await expect(page.locator('.final-score')).toHaveText(score)
+  expect(await page.evaluate(() => localStorage.getItem('best-1'))).toBeNull()
+})
+
 test('Free practice releases the optional mirror and never loads pose detection', async ({
   page,
   context,
@@ -225,7 +295,10 @@ test('Free practice releases the optional mirror and never loads pose detection'
   await button(page, '0.5×').click()
   await expect(player(page)).toHaveJSProperty('playbackRate', 0.5)
   const seek = page.getByRole('slider', { name: '练习进度' })
+  await seek.fill('51')
+  await expect.poll(() => currentTime(page)).toBeGreaterThanOrEqual(51)
   await seek.fill('40')
+  await expect.poll(() => currentTime(page)).toBeLessThan(41)
   await expect.poll(() => currentTime(page)).toBeGreaterThanOrEqual(40)
   const previous = await currentTime(page)
   await button(page, '回退八拍').click()
@@ -300,26 +373,7 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   page.on('request', (request) => {
     if (request.url().endsWith('.wasm')) wasmLoads++
   })
-  const photo = readFileSync('.studio/pose.jpg').toString('base64')
-  await page.evaluate(async (src) => {
-    const image = new Image()
-    image.src = src
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = 960
-    canvas.height = 640
-    const context = canvas.getContext('2d')!
-    navigator.mediaDevices.getUserMedia = async () => {
-      function draw() {
-        if (document.body.dataset.covered) context.fillRect(0, 0, 960, 640)
-        else if (document.querySelector('.playing')) context.drawImage(image, 0, 0, 960, 640)
-        else context.drawImage(image, 382, 183, 240, 160, 0, 0, 960, 640)
-        requestAnimationFrame(draw)
-      }
-      draw()
-      return canvas.captureStream(20)
-    }
-  }, 'data:image/jpeg;base64,' + photo)
+  await mockCamera(page)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
   const mirror = page.getByLabel('镜像预览')

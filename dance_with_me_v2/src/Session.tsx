@@ -180,6 +180,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     setState('paused')
   }
 
+  function seek(seconds: number) {
+    audio.current!.currentTime = seconds
+    setTime(seconds)
+  }
+
   function interrupt() {
     audio.current!.currentTime = lastSample.current
     setFrame(null)
@@ -443,6 +448,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
         <Stage
           {...{ track, judge, time, frame, practice, demo, pause }}
           audio={audio.current!}
+          seek={practice ? seek : undefined}
           mirror={canToggle ? { visible: showSelf, toggle: toggleMirror } : undefined}
         />
       )}
