@@ -592,6 +592,66 @@ test('A stalled stream or unplugged camera preserves the last judged beat', asyn
   expect(Number(await page.locator('.total').innerText())).toBeGreaterThanOrEqual(score)
 })
 
+test('Paired practice uses only the phone camera and keeps the completed score', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(130_000)
+  await button(page, '手机配对').click()
+  const qr = page.getByRole('link', { name: '打开手机端' })
+  await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    permissions: ['camera'],
+  })
+  await phone.goto((await qr.getAttribute('href'))!)
+  await button(phone, '开启摄像头').click()
+  await button(phone, '开始跟跳').click(modelLoad)
+  await expectScore(page)
+  await finishSong(page)
+  await expect(button(phone, '分段练习')).toBeVisible()
+  const score = await page.locator('.final-score').innerText()
+  const best = await page.evaluate(() => localStorage.getItem('best-1'))
+  const camera = phone.locator('video')
+  const mirror = page.getByRole('img', { name: '手机镜像预览' })
+  const drill = page.getByRole('dialog', { name: '分段练习' })
+  await button(phone, '分段练习').click()
+  await expect(drill).toBeVisible()
+  await expect(drill.getByText(/在手机点/)).toBeVisible()
+  await expect(camera).toHaveJSProperty('srcObject', null)
+  await button(phone, '单拍评分').click()
+  await expect(drill.locator('.drill-rating strong')).toHaveText(/\d+ \/ 100/, modelLoad)
+  await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+  await expect(mirror).toHaveCount(0)
+  await button(phone, '开启大屏预览').click()
+  await expect(mirror).toBeVisible()
+  await checkMirrorPosition(page)
+  await page.keyboard.press('m')
+  await expect(mirror).toHaveCount(0)
+  await expect(phone.getByText(/画面传输已暂停/)).toBeVisible()
+  await expect(camera).not.toHaveJSProperty('srcObject', null)
+  await button(page, '显示小窗').click()
+  await expect(mirror).toBeVisible()
+  await button(page, '停止评分').click()
+  await expect(camera).toHaveJSProperty('srcObject', null)
+  await expect(mirror).toHaveCount(0)
+  await button(phone, '单拍评分').click()
+  await expect(phone.getByText('人体已识别')).toBeVisible(modelLoad)
+  await expect(mirror).toHaveCount(0)
+  await button(phone, '结束练习').click()
+  await expect(drill).toHaveCount(0)
+  await expect(camera).toHaveJSProperty('srcObject', null)
+  await button(page, '关闭复盘').click()
+  await expect(page.locator('.final-score')).toHaveText(score)
+  expect(await page.evaluate(() => localStorage.getItem('best-1'))).toBe(best)
+  await button(phone, '再跳一次').click()
+  await expect(button(phone, '开始跟跳')).toBeVisible(modelLoad)
+  await expect(mirror).toHaveCount(0)
+  await phone.close()
+})
+
 test('Phone sends pose and pause commands to a separate display, then disconnects', async ({
   page,
   browser,

@@ -1,7 +1,13 @@
 import type { Capture } from './camera'
 
 type Side = 'offer' | 'answer'
-export type Command = { action: string; song?: number; score?: number; next?: number }
+export type Command = {
+  action: string
+  song?: number
+  score?: number
+  next?: number
+  move?: string
+}
 
 export function connect(
   room: string,

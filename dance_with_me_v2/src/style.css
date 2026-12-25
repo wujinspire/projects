@@ -699,9 +699,13 @@ dialog p {
 .phone {
   background: radial-gradient(ellipse at top, #403469, #110d21);
 }
-.phone .text {
+.phone-footer {
   display: flex;
-  margin-inline: auto;
+  justify-content: center;
+  gap: 1.2em;
+}
+.phone-footer .text:not(:last-child) {
+  color: var(--mint);
 }
 .phone-actions {
   display: flex;
@@ -2141,7 +2145,7 @@ dialog p {
   .beatline {
     bottom: 1%;
   }
-  .center:not(.playing) {
+  .center:not(.playing, .result) {
     display: block;
   }
   .sheet {
@@ -2213,6 +2217,12 @@ dialog p {
   }
 }
 @media (max-height: 450px) and (orientation: landscape) {
+  .phone .sheet:not(.mirror-layout) {
+    padding: 14px 22px 8px;
+  }
+  .phone .sheet:not(.mirror-layout) :is(.twins, h2, p, .text, .phone-pick) {
+    margin: 8px 0 0;
+  }
   .mirror-layout {
     grid-template-columns: minmax(0, 1fr) minmax(min(63%, 314px), 1fr);
     padding: 12px 14px;
@@ -2234,6 +2244,21 @@ dialog p {
   }
 }
 @media (max-width: 560px) and (orientation: landscape) {
+  .review[open] {
+    padding: 12px;
+    gap: 4px 12px;
+  }
+  .review-actions .primary,
+  .review .skip-weak {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .training .drill-controls {
+    width: 20vw;
+  }
+  .progress {
+    width: 24vw;
+  }
   .mirror-layout .close {
     left: 10px;
     top: 10px;
@@ -2247,5 +2272,55 @@ dialog p {
   }
   .mirror-layout .text {
     margin-top: 0;
+  }
+}
+@media (max-height: 660px) {
+  .sheet.results {
+    padding: 16px;
+  }
+  .results > h2 {
+    margin: 8px 0;
+    font-size: clamp(20px, 4.8dvh, 28px);
+  }
+  .results > .final-score {
+    font-size: clamp(42px, 11dvh, 64px);
+  }
+  .results > :is(.summary, .twins, .note),
+  .after-song > .text {
+    margin-top: 8px;
+  }
+  .results > .parts {
+    padding: 10px;
+    gap: 5px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .result .results:has(.parts) {
+    display: grid;
+    grid-template-columns: 1fr 1.12fr;
+    width: min(100%, 800px);
+    align-items: center;
+    column-gap: 12px;
+    padding: 12px 14px 6px;
+  }
+  .results > :is(.kicker, h2, .final-score, .summary) {
+    grid-column: 1;
+  }
+  .results > .summary {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .results > .note {
+    grid-area: 1 / 2;
+    margin: 0;
+    font-size: 12px;
+  }
+  .results > .parts {
+    grid-area: 2 / 2 / 5 / 3;
+    font-size: 13px;
+    margin-top: 5px;
+  }
+  .results > :is(.twins, .after-song) {
+    grid-column: 1 / -1;
   }
 }

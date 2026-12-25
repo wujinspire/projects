@@ -21,7 +21,16 @@ import { captureTime, empty, guidance, handsUp, Judge } from './score'
 import type { Frame } from './score'
 import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
-import { CameraPicker, CameraView, Code, Signal, useCamera, usePair, useStayAwake } from './vision'
+import {
+  CameraPicker,
+  CameraView,
+  Code,
+  PhoneMirror,
+  Signal,
+  useCamera,
+  usePair,
+  useStayAwake,
+} from './vision'
 
 type Mode = 'choose' | 'local' | 'phone' | 'practice' | 'demo'
 type State = 'setup' | 'playing' | 'paused' | 'result'
@@ -101,6 +110,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
     if (action === 'resume' && state === 'paused' && ready) start(mode, true)
     if (action === 'next' && state === 'result' && nextTrack) prepare(nextTrack)
+    if (action === 'practice' && state === 'result') phone.practice.current?.()
     if (action === 'select' && state === 'result') {
       const choice = songs.find((track) => track.id === song)
       if (choice) prepare(choice)
@@ -286,12 +296,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       />
       <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>
         <CameraView cam={cam} visible={localPreview} />
-        {phonePreview &&
-          (phone.preview ? (
-            <img className="mirror" alt="手机镜像预览" src={phone.preview} />
-          ) : (
-            <div className="waiting-preview">等待手机画面…</div>
-          ))}
+        {phonePreview && <PhoneMirror preview={phone.preview} />}
         {state === 'setup' && (
           <section
             className={
@@ -533,7 +538,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
           </div>
           <div className="after-song">
             {!practice && (
-              <Review {...{ judge, demo, track, displayDelay }} audio={audio.current!} />
+              <Review
+                {...{ judge, demo, track, displayDelay }}
+                audio={audio.current!}
+                phone={remote ? phone : undefined}
+              />
             )}
             {nextTrack && (
               <button className="text" onClick={() => prepare(nextTrack)}>

@@ -1,13 +1,15 @@
 import { ArrowLeft, Camera } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { stage } from './catalog'
 import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
+import type { Command } from './pair'
 import { captureTime, empty, Judge, windowSec } from './score'
 import type { Frame, Hit } from './score'
 import { SpeedPicker, Stage } from './Stage'
-import { CameraView, useCamera } from './vision'
+import { CameraView, PhoneMirror, useCamera } from './vision'
+import type { PhoneLink } from './vision'
 
 type Props = {
   track: Track
@@ -15,10 +17,11 @@ type Props = {
   cue: Cue
   audio: HTMLAudioElement
   displayDelay: number
+  phone?: PhoneLink
   close: () => void
 }
 
-export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) {
+export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const { start, end } = drillRange(track, cue)
   const [time, setTime] = useState(start)
@@ -28,7 +31,13 @@ export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) 
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<Hit | null>(null)
   const attempt = useRef<Judge | null>(null)
-  const cam = useCamera(showSelf || checking, checking ? check : undefined)
+  const [phoneStatus, setPhoneStatus] = useState('')
+  const cam = useCamera(!phone && (showSelf || checking), checking ? check : undefined)
+  const status = phone ? phoneStatus : cam.status
+  const relay = phone?.drill
+  const peer = phone?.peer.current
+  const canMirror = !phone || (!phone.status && checking && phone.preview !== null)
+  const visible = canMirror && showSelf
 
   function check(frame: Frame, latency: number) {
     if (audio.paused || audio.seeking || latency >= 500) return
@@ -40,11 +49,43 @@ export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) 
     if (current.hits.length) setResult(current.hits[0])
   }
 
-  function toggleCheck() {
+  function enableCheck(enabled: boolean) {
     attempt.current = null
     setResult(null)
-    setChecking(!checking)
-    setShowSelf(!checking)
+    setChecking(enabled)
+    setShowSelf(enabled && !phone)
+  }
+
+  const capture = useEffectEvent((frame: Frame, latency: number) => {
+    if (!checking) return
+    if (phoneStatus) setPhoneStatus('')
+    check(frame, latency)
+  })
+
+  const control = useEffectEvent(({ action }: Command) => {
+    if (action === 'drill-end') dialog.current?.close()
+    if (action === 'preview-on') setShowSelf(true)
+    if (action === 'check-on' || action === 'check-off') {
+      setPhoneStatus('等待手机画面')
+      enableCheck(action === 'check-on')
+    }
+    if (action === 'camera-loading') setPhoneStatus('手机正在加载')
+    if (action === 'camera-lost') setPhoneStatus('请在手机上重试')
+  })
+
+  useLayoutEffect(() => {
+    if (!relay || !peer) return
+    relay.current = { capture, control }
+    peer.send({ action: 'drill', move: cue.name })
+    return () => {
+      relay.current = null
+      peer.send({ action: 'drill-end' })
+    }
+  }, [relay, peer, cue])
+
+  function toggleMirror() {
+    peer?.send({ action: showSelf ? 'mirror-hide' : 'mirror-show' })
+    setShowSelf(!showSelf)
   }
 
   function toggle() {
@@ -95,9 +136,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) 
   return (
     <dialog
       ref={dialog}
-      className={
-        'drill game center playing training' + (showSelf || checking ? ' with-mirror' : '')
-      }
+      className={'drill game center playing training' + (visible || checking ? ' with-mirror' : '')}
       aria-label="分段练习"
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
       onClose={close}
@@ -108,8 +147,12 @@ export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) 
         }
       }}
     >
-      <div className={showSelf ? 'self-view' : 'camera-root'}>
-        <CameraView cam={cam} visible={showSelf} />
+      <div className={visible ? 'self-view' : 'camera-root'}>
+        {phone ? (
+          visible && <PhoneMirror preview={phone.preview} />
+        ) : (
+          <CameraView cam={cam} visible={visible} />
+        )}
       </div>
       <Stage
         {...{ track, judge, time, audio }}
@@ -117,31 +160,40 @@ export function Drill({ track, judge, cue, audio, displayDelay, close }: Props) 
         demo={false}
         frame={empty}
         pause={toggle}
-        mirror={{ visible: showSelf, toggle: () => setShowSelf(!showSelf) }}
+        mirror={canMirror ? { visible, toggle: toggleMirror } : undefined}
         drill={{ cue, start, end, paused, checking }}
       />
       <aside className="drill-controls">
         <strong>{paused ? '已暂停' : '第 ' + round + ' 遍'}</strong>
         <SpeedPicker audio={audio} />
         <section className="drill-check">
-          {checking && (
-            <output className="drill-rating">
-              <strong>{cam.status ? '等待画面' : result ? result.score + ' / 100' : '准备'}</strong>
-              <span>
-                {cam.retryable
-                  ? '检查本机摄像头'
-                  : cam.status || (result ? result.hint || '保持这个节奏' : '看重点动作')}
-              </span>
-            </output>
+          {phone && (phone.status || !checking) ? (
+            <span>{phone.status ? '手机连接已断开' : '在手机点「单拍评分」'}</span>
+          ) : (
+            <>
+              {checking && (
+                <output className="drill-rating">
+                  <strong>{status ? '等待画面' : result ? result.score + ' / 100' : '准备'}</strong>
+                  <span>
+                    {cam.retryable
+                      ? '检查本机摄像头'
+                      : status || (result ? result.hint || '保持这个节奏' : '看重点动作')}
+                  </span>
+                </output>
+              )}
+              <button
+                className="secondary"
+                title={checking ? '关闭摄像头' : '使用本机摄像头为重点动作评分'}
+                onClick={() => {
+                  peer?.send({ action: 'check-off' })
+                  enableCheck(!checking)
+                }}
+                aria-pressed={checking}
+              >
+                <Camera /> {checking ? '停止评分' : '单拍评分'}
+              </button>
+            </>
           )}
-          <button
-            className="secondary"
-            title={checking ? '关闭本机摄像头' : '使用本机摄像头为重点动作评分'}
-            onClick={toggleCheck}
-            aria-pressed={checking}
-          >
-            <Camera /> {checking ? '停止评分' : '单拍评分'}
-          </button>
         </section>
         <button className="secondary" onClick={() => dialog.current?.close()}>
           <ArrowLeft /> 返回复盘

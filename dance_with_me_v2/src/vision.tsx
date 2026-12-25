@@ -167,6 +167,8 @@ export function usePair(active: boolean, capture: Capture, control: (message: Co
   const [preview, setPreview] = useState<string | null>(null)
   const fn = useRef({ capture, control })
   fn.current = { capture, control }
+  const practice = useRef<() => void>(null)
+  const drill = useRef<typeof fn.current | null>(null)
   const peer = useRef<ReturnType<typeof connect> | null>(null)
   const refresh = () => {
     setStatus('等待手机扫码')
@@ -183,8 +185,8 @@ export function usePair(active: boolean, capture: Capture, control: (message: Co
       room,
       'offer',
       setStatus,
-      (...args) => fn.current.capture(...args),
-      (message) => fn.current.control(message),
+      (...args) => (drill.current ?? fn.current).capture(...args),
+      (message) => (drill.current ?? fn.current).control(message),
       (image) => {
         clearTimeout(expiry)
         setPreview((current) => (image && current === null ? null : image))
@@ -198,7 +200,17 @@ export function usePair(active: boolean, capture: Capture, control: (message: Co
       link.close()
     }
   }, [active, room])
-  return { room, status, refresh, peer, preview }
+  return { room, status, refresh, peer, preview, practice, drill }
+}
+
+export type PhoneLink = ReturnType<typeof usePair>
+
+export function PhoneMirror({ preview }: Pick<PhoneLink, 'preview'>) {
+  return preview ? (
+    <img className="mirror" alt="手机镜像预览" src={preview} />
+  ) : (
+    <div className="waiting-preview">等待手机画面…</div>
+  )
 }
 
 export function Code({ room }: { room: string }) {
@@ -237,14 +249,17 @@ export function Phone({ room }: { room: string }) {
   const [enabled, setEnabled] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [hidden, setHidden] = useState(false)
+  const [drill, setDrill] = useState('')
+  const [checking, setChecking] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
   const [frame, setFrame] = useState(empty)
   const [{ action, song, score, next }, setCommand] = useState<Command>({ action: 'setup' })
   const ready = action === 'ready' || action === 'resume-ready'
   const playing = action === 'playing'
+  const moving = playing || checking
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
-  const active = enabled && !connection && !done
+  const active = enabled && !connection && (!done || checking)
   const cam = useCamera(active, (frame, latency) => {
     link.current?.send({ frame, latency })
     setFrame(frame)
@@ -253,6 +268,15 @@ export function Phone({ room }: { room: string }) {
     const peer = connect(room, 'answer', setConnection, undefined, (message) => {
       if (message.action === 'mirror-hide' || message.action === 'mirror-show') {
         setHidden(message.action === 'mirror-hide')
+        return
+      }
+      if (message.action === 'drill' || message.action === 'drill-end') {
+        setDrill(message.move ?? '')
+        setChecking(false)
+        return
+      }
+      if (message.action === 'check-off') {
+        setChecking(false)
         return
       }
       setCommand(message)
@@ -296,7 +320,7 @@ export function Phone({ room }: { room: string }) {
         if (document.hidden || video.readyState < 2) return
         const scale = Math.min(
           1,
-          (playing ? 320 : 480) / Math.max(video.videoWidth, video.videoHeight),
+          (moving ? 320 : 480) / Math.max(video.videoWidth, video.videoHeight),
         )
         const width = Math.round(video.videoWidth * scale)
         const height = Math.round(video.videoHeight * scale)
@@ -307,10 +331,10 @@ export function Phone({ room }: { room: string }) {
         if (preview.length >= 60_000) preview = canvas.toDataURL('image/jpeg', 0.2)
         peer.sendPreview(preview)
       },
-      playing ? 80 : 150,
+      moving ? 80 : 150,
     )
     return () => clearInterval(timer)
-  }, [sharing, canPreview, hidden, playing, cam.video])
+  }, [sharing, canPreview, hidden, moving, cam.video])
   const stop = () => {
     link.current?.close()
     location.replace('/')
@@ -342,7 +366,7 @@ export function Phone({ room }: { room: string }) {
               <Camera /> 开启摄像头
             </button>
           )}
-          {done && !connection && (
+          {done && !connection && !drill && (
             <>
               <div className="kicker">{songs.find((track) => track.id === song)?.title}</div>
               <h2>{score} 分</h2>
@@ -380,6 +404,22 @@ export function Phone({ room }: { room: string }) {
               </select>
             </>
           )}
+          {drill && !connection && !checking && (
+            <>
+              <div className="kicker">分段练习 · 8 拍循环</div>
+              <h2>{drill}</h2>
+              <p>开启手机摄像头，为每一遍的重点动作评分。原成绩不变。</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  setChecking(true)
+                  link.current?.send({ action: 'check-on' })
+                }}
+              >
+                <Camera /> 单拍评分
+              </button>
+            </>
+          )}
           {active && (
             <>
               {!cam.status && <Signal frame={frame} />}
@@ -388,12 +428,25 @@ export function Phone({ room }: { room: string }) {
                   guidance(frame.body, frame.face) ||
                   (ready || action === 'setup'
                     ? '双手举高 1 秒，自动开跳'
-                    : playing
-                      ? '全身已入镜，请看大屏跟跳。'
-                      : '大屏已暂停。')}
+                    : checking
+                      ? '重点动作 · ' + drill
+                      : playing
+                        ? '全身已入镜，请看大屏跟跳。'
+                        : '大屏已暂停。')}
               </p>
               <div className="phone-actions">
                 {!playing && <CameraPicker cam={cam} onSwitch={() => setSharing(false)} />}
+                {checking && (
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setChecking(false)
+                      link.current?.send({ action: 'check-off' })
+                    }}
+                  >
+                    停止评分
+                  </button>
+                )}
                 {ready && !cam.status && (
                   <button
                     className="primary"
@@ -448,12 +501,27 @@ export function Phone({ room }: { room: string }) {
                   ? '镜像仅手机可见，请保持此页面亮屏。'
                   : hidden
                     ? '大屏已隐藏小窗，画面传输已暂停。'
-                    : '已向配对大屏共享镜像，本曲结束自动关闭。'}
+                    : checking
+                      ? '已共享镜像，停止评分时自动关闭。'
+                      : '已向配对大屏共享镜像，本曲结束自动关闭。'}
             </p>
           )}
-          <button className="text" onClick={stop}>
-            <Check /> 结束连接
-          </button>
+          <div className="phone-footer">
+            {done && !connection && !drill && (
+              <button className="text" onClick={() => link.current?.send({ action: 'practice' })}>
+                分段练习
+              </button>
+            )}
+            {drill && !connection ? (
+              <button className="text" onClick={() => link.current?.send({ action: 'drill-end' })}>
+                <Check /> 结束练习
+              </button>
+            ) : (
+              <button className="text" onClick={stop}>
+                <Check /> 结束连接
+              </button>
+            )}
+          </div>
         </section>
       </div>
     </main>
