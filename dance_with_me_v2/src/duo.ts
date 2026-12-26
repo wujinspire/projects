@@ -1,0 +1,127 @@
+import { clamp } from './dance'
+import { distinctJoints, empty, guidance, readBody, solo, visible, visibleTorso } from './score'
+import type { Mark, PlayerMode, Players } from './score'
+
+export function canJoin([a, b]: Players) {
+  if (!a.body || !b.body || (b.x ?? 0) - (a.x ?? 1) < 0.18) return false
+  const heights = [a.body, b.body].map(
+    (body) => body.leftLeg[0].y + body.rightLeg[0].y - body.leftArm[0].y - body.rightArm[0].y,
+  )
+  if (Math.min(...heights) < Math.max(...heights) * 0.45) return false
+  return [a, b].every(({ body, face }) => {
+    if (!body) return false
+    const { leftArm, rightArm } = body
+    return face || (visible(leftArm) && visible(rightArm) && leftArm[0].x < rightArm[0].x)
+  })
+}
+
+export function cameraHint(players: Players, mode: PlayerMode) {
+  if (mode === 'duo') return pairHint(players)
+  if (mode === 'auto' && players.every((p) => p.body)) {
+    return canJoin(players) ? '正在确认双人…' : '两人请分开站，或点「双人」'
+  }
+  if (mode === 'auto' && players.every((p) => p.face)) return '两人请退后，或点「双人」'
+  const frame = solo(players)
+  return guidance(frame.body, frame.face)
+}
+
+export function pairHint([a, b]: Players) {
+  if (!a.body && !b.body) return a.face || b.face ? '退后，让两人全身入镜' : '两人分站画面左右'
+  if (!a.body) return a.face ? 'P1 退后，露出肩和腰' : 'P1 请站到画面左侧'
+  if (!b.body) return b.face ? 'P2 退后，露出肩和腰' : 'P2 请站到画面右侧'
+  if (Math.abs(a.x! - b.x!) < 0.18) return '两人再分开一点'
+  const first = guidance(a.body)
+  const second = guidance(b.body)
+  if (first === second) return first
+  if (first) return 'P1 · ' + first
+  return 'P2 · ' + second
+}
+
+export function candidate(marks: Mark[], width: number, height: number) {
+  const body = readBody(marks, width, height)
+  if (!body) return null
+  const [a, b, c, d] = [marks[11], marks[12], marks[23], marks[24]]
+  const x = 1 - (visibleTorso(body) ? (a.x + b.x + c.x + d.x) / 4 : (a.x + b.x) / 2)
+  const y = (a.y + b.y + c.y + d.y) / 4
+  const shift = ((a.x + b.x - c.x - d.x) * width) / 2
+  const rise = ((c.y + d.y - a.y - b.y) * height) / 2
+  const length = Math.hypot(shift, rise)
+  const shoulders = Math.hypot((a.x - b.x) * width, (a.y - b.y) * height)
+  // Reject collapsed torsos inferred from close-ups of a head and shoulders.
+  if (rise < Math.abs(shift) || shoulders > length * 1.25) return null
+  const quality = marks.reduce((sum, mark) => sum + (mark.visibility ?? 1), 0)
+  return { body, x, y, size: length / width, quality, nose: marks[0] }
+}
+
+export type Candidate = NonNullable<ReturnType<typeof candidate>>
+
+export function distinct(poses: (Candidate | null)[]) {
+  const found: Candidate[] = []
+  for (const pose of poses) {
+    if (!pose) continue
+    const duplicate = found.findIndex((p) => {
+      const space = Math.max(0.085, Math.min(p.size, pose.size) * 0.52)
+      const noseGap = Math.hypot(p.nose.x - pose.nose.x, p.nose.y - pose.nose.y)
+      return noseGap < space || (Math.abs(p.x - pose.x) < space && Math.abs(p.y - pose.y) < 0.16)
+    })
+    if (duplicate < 0) found.push(pose)
+    else if (found[duplicate].quality < pose.quality) found[duplicate] = pose
+  }
+  return found
+    .sort((a, b) => b.quality - a.quality)
+    .slice(0, 2)
+    .sort((a, b) => a.x - b.x)
+}
+
+type Position = { x: number; speed: number; time: number; samples: number }
+const confirmFrames = 3
+const rememberMs = 1400
+
+export class Partners {
+  private last: [Position?, Position?] = []
+
+  place(players: Players, now: number): Players {
+    const result: Players = [empty, empty]
+    const old = this.last
+    const expected = old.map((p) =>
+      p && now - p.time < rememberMs ? p.x + p.speed * Math.min(now - p.time, 300) : undefined,
+    )
+    const left = expected[0] ?? 0.25
+    const right = expected[1] ?? 0.75
+    const visible = players.filter((p) => p.body && p.x !== undefined)
+    if (visible.length === 2) {
+      const [a, b] = visible
+      const swapped = left > right ? a.x! < b.x! : a.x! > b.x!
+      result[0] = swapped ? b : a
+      result[1] = swapped ? a : b
+      if (Math.abs(a.x! - b.x!) < 0.16) {
+        const d1 = Math.abs(result[0].x! - left)
+        const d2 = Math.abs(result[1].x! - right)
+        if (Math.max(d1, d2) > 0.22) result[d1 > d2 ? 0 : 1] = empty
+      }
+    } else if (visible.length) {
+      const player = visible[0]
+      const dx = Math.abs(player.x! - left) - Math.abs(player.x! - right)
+      if (Math.abs(dx) >= 0.035 || !old[0] || !old[1]) result[dx > 0 ? 1 : 0] = player
+    }
+    for (const [i, player] of result.entries()) {
+      const prev = old[i]
+      const x = player.x
+      const known = prev && now - prev.time < rememberMs && prev.samples >= confirmFrames
+      if (x === undefined || !player.body || (!known && !distinctJoints(player.body))) {
+        if (!known) old[i] = undefined
+        result[i] = empty
+        continue
+      }
+      const dt = prev ? now - prev.time : 0
+      const speed =
+        prev && dt > 0 && dt < 350
+          ? 0.55 * prev.speed + 0.45 * clamp((x - prev.x) / dt, -0.0015, 0.0015)
+          : 0
+      const samples = prev && dt < rememberMs ? prev.samples + 1 : 1
+      old[i] = { x, speed, time: now, samples }
+      if (samples < confirmFrames) result[i] = empty
+    }
+    return result
+  }
+}

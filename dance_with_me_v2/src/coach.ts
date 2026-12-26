@@ -1,6 +1,6 @@
 import type { Limb, Point, Pose } from './dance'
 import { mid } from './dance'
-import { visible } from './score'
+import { visible, visibleTorso } from './score'
 
 type Pen = CanvasRenderingContext2D
 type Palette = [string, string, string, string]
@@ -222,6 +222,18 @@ export function coach(c: Pen, pose: Pose, beat: number, skin: number) {
   c.restore()
 }
 
+export function demoPair(c: Pen, first: Pose, second: Pose, beat: number) {
+  c.clearRect(0, 0, 640, 400)
+  for (const [i, pose] of [first, second].entries()) {
+    c.save()
+    c.translate(i ? 480 : 160, 314)
+    c.scale(0.5, 0.5)
+    ellipse(c, 0, 30, 160, 22, '#16112e88')
+    coach(c, pose, beat, i ? 1 : 2)
+    c.restore()
+  }
+}
+
 export function pictogram(c: Pen, pose: Pose, active: boolean, colors?: string[]) {
   const body = active ? ink : ivory
   const marker = active ? '#fa4739' : aqua
@@ -243,9 +255,11 @@ export function pictogram(c: Pen, pose: Pose, active: boolean, colors?: string[]
   }
   const neck = mid(pose.leftArm[0], pose.rightArm[0])
   const hip = mid(pose.leftLeg[0], pose.rightLeg[0])
-  segment(c, neck, hip, 130)
-  path(c, 'M-47 -18L48 -18 39 148 -39 148Z', colors?.[4] ?? body)
-  c.restore()
+  if (visibleTorso(pose)) {
+    segment(c, neck, hip, 130)
+    path(c, 'M-47 -18L48 -18 39 148 -39 148Z', colors?.[4] ?? body)
+    c.restore()
+  }
   ellipse(c, pose.head.x, pose.head.y - 8, 45, 45, body)
   for (const [, , d] of limbs.filter(visible)) {
     ellipse(c, d.x, d.y, 21, 21, colors ? ivory : marker)

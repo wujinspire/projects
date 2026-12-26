@@ -29,10 +29,11 @@ type Props = {
   track: Track
   audio: HTMLAudioElement
   displayDelay: number
+  player?: string
   phone?: PhoneLink
 }
 
-export function Review({ judge, demo, track, audio, displayDelay, phone }: Props) {
+export function Review({ judge, demo, track, audio, displayDelay, phone, player }: Props) {
   const { hits, cues } = judge
   const dialog = useRef<HTMLDialogElement>(null)
   const [practicing, setPracticing] = useState(false)
@@ -50,7 +51,7 @@ export function Review({ judge, demo, track, audio, displayDelay, phone }: Props
   const cue = cues[index]
   const hit = hits[index]
   const pose = hit.pose
-  const label = demo ? '模拟动作' : '你的动作'
+  const label = player ? player + ' 的动作' : demo ? '模拟动作' : '你的动作'
   const scale = pose ? fitPose(pose) : 1
   const weak = hits.find((h) => h.index > index && h.score < 90) ?? hits.find((h) => h.score < 90)
   const delay = Math.round(hit.delta * 1000)
@@ -70,6 +71,7 @@ export function Review({ judge, demo, track, audio, displayDelay, phone }: Props
           <X />
         </button>
         <div className="kicker">
+          {player && player + ' · '}
           {clock(cue.time)} · 第 {index + 1} / {hits.length} 个动作
         </div>
         <div className="review-pose">

@@ -7,7 +7,7 @@ const baseURL = process.env.E2E_URL || 'http://127.0.0.1:5183'
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: process.env.E2E_CATALOG === '1' ? '*.spec.ts' : 'game.spec.ts',
+  testMatch: process.env.E2E_CATALOG === '1' ? '*.spec.ts' : ['game.spec.ts', 'duo.spec.ts'],
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 15_000 },

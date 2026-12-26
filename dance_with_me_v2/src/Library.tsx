@@ -21,7 +21,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 
 import type { Track } from './dance'
-import { artwork, best, clock, levels, music, playMusic, songs } from './catalog'
+import { artwork, best, clock, levels, music, personalBest, playMusic, songs } from './catalog'
 import { Session } from './Session'
 
 const pageSize = 10
@@ -49,7 +49,7 @@ function Difficulty({ level }: { level: number }) {
 }
 
 function TileBest({ song }: { song: Track }) {
-  const score = best(song)
+  const score = personalBest(song)
   if (!score) return null
   return (
     <span className="tile-best" title="个人最佳">
@@ -138,7 +138,7 @@ export function Library() {
       />
     )
   }
-  const record = best(song)
+  const record = personalBest(song)
   return (
     <main className="library" ref={top}>
       <header>
@@ -242,7 +242,7 @@ export function Library() {
         {record > 0 && (
           <div className="record">
             <Zap fill="currentColor" />
-            个人最佳 {record}
+            个人最佳 {record} · {record === best(song, 'strict') ? '严格' : '宽松'}
           </div>
         )}
       </section>
@@ -358,7 +358,11 @@ export function Library() {
         <p>领舞往屏幕左边伸手，你也伸左手。看下一个动作的图标，外圈收拢时摆到位。</p>
         <p>
           左右手臂各占 30%，左右腿各占 15%，躯干占
-          10%。跟准节拍、做出方向和弯曲变化才能拿高分。出框的部位不计分。
+          10%。默认宽松，动作方向大致正确、跟上节拍就能得分。严格模式更看重角度和时间。出框的部位不计分。
+        </p>
+        <p>
+          支持一人或两人。双人共用一个镜头，镜像左侧是 P1，右侧是 P2。分开站，尽量避免交叉遮挡。
+          各自计分和复盘，双人成绩不写入单人纪录。
         </p>
         <p>
           使用电脑摄像头，或在大屏点「手机配对」，用同一 Wi-Fi

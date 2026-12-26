@@ -916,17 +916,23 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
   })
 }
 
-if (process.env.E2E_MOTION === 'all' && !process.env.E2E_URL) {
+const scanDuo = process.env.E2E_MOTION === 'duo'
+if ((process.env.E2E_MOTION === 'all' || scanDuo) && !process.env.E2E_URL) {
   for (const song of songs) {
     test('Vision scan ' + song.id + ' ' + song.title, async ({ page }) => {
       test.setTimeout(240_000)
-      const result = await page.evaluate(async (track) => {
-        const source = '/tests/performer.ts'
-        const { scan } = await import(source)
-        return scan(track)
-      }, song)
-      console.log(song.title, result.score, 'Missed', result.missed.join(', '))
-      expect(result.score).toBeGreaterThan(7000)
+      const results = await page.evaluate(
+        async ({ track, duo }) => {
+          const source = '/tests/performer.ts'
+          const { scan } = await import(source)
+          return scan(track, duo)
+        },
+        { track: song, duo: scanDuo },
+      )
+      console.log(song.title, JSON.stringify(results))
+      expect(results).toHaveLength(scanDuo ? 2 : 1)
+      for (const result of results) expect(result.score).toBeGreaterThan(scanDuo ? 8500 : 7000)
+      if (scanDuo) expect(Math.abs(results[1].score - results[0].score)).toBeLessThan(500)
     })
   }
 }

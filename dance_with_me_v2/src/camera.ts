@@ -1,12 +1,13 @@
-import type { Frame } from './score'
+import type { PlayerMode, Players } from './score'
 
-export type Capture = (frame: Frame, latency: number) => void
+export type Capture = (players: Players, latency: number) => void
 
 export function camera(
   video: HTMLVideoElement,
   status: (message: string, retryable?: boolean) => void,
   capture?: Capture,
   deviceId?: string,
+  mode?: () => PlayerMode,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
     status('请用新版浏览器，通过 HTTPS 或 localhost 打开', true)
@@ -50,7 +51,7 @@ export function camera(
     createImageBitmap(video).then(
       (image) => {
         if (stopped) image.close()
-        else worker!.postMessage({ image, time }, [image])
+        else worker!.postMessage({ image, time, mode: mode?.() }, [image])
       },
       () => fail('无法读取摄像头，请重新连接'),
     )
@@ -84,7 +85,7 @@ export function camera(
         status('')
       }
       watch(1500)
-      capture(data.frame, performance.now() - data.time)
+      capture([data.frame, data.partner], performance.now() - data.time)
     }
   }
 

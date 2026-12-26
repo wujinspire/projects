@@ -16,7 +16,7 @@ import { coach, pictogram } from './coach'
 import { clamp, danceAt } from './dance'
 import type { Cue, Pose, Track } from './dance'
 import { clock } from './catalog'
-import { guidance, labels, parts, visible, weights } from './score'
+import { guidance, labels, parts, scoringNames, visible, visibleTorso, weights } from './score'
 import type { Frame, Judge } from './score'
 
 type Props = {
@@ -24,6 +24,7 @@ type Props = {
   judge: Judge
   time: number
   frame: Frame
+  partner?: { judge: Judge; frame: Frame }
   practice: boolean
   demo: boolean
   pause: () => void
@@ -108,7 +109,9 @@ export function Parts({ values, pose }: { values?: number[]; pose?: Pose | null 
     <div className="parts">
       {labels.map((label, i) => {
         const v = values?.[i]
-        const missing = pose === null || (pose && i < parts.length && !visible(pose[parts[i]]))
+        const missing =
+          pose === null ||
+          (pose && !(i < parts.length ? visible(pose[parts[i]]) : visibleTorso(pose)))
         return (
           <div key={i} className={missing ? 'missing' : v === undefined ? '' : rating(v)}>
             <span>{label}</span>
@@ -154,11 +157,54 @@ export function SpeedPicker({ audio }: { audio: HTMLAudioElement }) {
   )
 }
 
+function PlayerScore({
+  judge,
+  frame,
+  number,
+  side,
+  demo,
+}: Pick<Props, 'judge' | 'frame' | 'demo'> & { number: number; side: string }) {
+  const hit = judge.hits.at(-1)
+  const cue = judge.cues[hit?.index ?? 0]
+  const seen = demo || !!frame.body
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    if (seen) return setAway(false)
+    const timer = window.setTimeout(() => setAway(true), 450)
+    return () => clearTimeout(timer)
+  }, [seen])
+  return (
+    <section className={'player-score p' + number} aria-label={'P' + number + ' 计分'}>
+      <div className="player-line">
+        <b>
+          P{number} <small>{side}</small>
+        </b>
+        <strong>
+          <Zap fill="currentColor" />
+          {judge.combo} 连击
+        </strong>
+      </div>
+      <div className="total">{String(judge.score).padStart(5, '0')}</div>
+      <div className="player-hit">
+        <b className={away ? 'out-of-frame' : hit?.grade} key={hit?.index}>
+          {away ? '未入镜' : (hit?.grade ?? 'READY')}
+        </b>
+        <span>{hit ? hit.score + '/100' : '每拍 100'}</span>
+      </div>
+      <div className="player-tip">
+        <IconPose cue={cue} values={hit?.parts} />
+        <span>{away ? '请回到画面' : hit ? hit.hint || '上一拍 · ' + cue.name : '跟着领舞跳'}</span>
+      </div>
+    </section>
+  )
+}
+
 export function Stage({
   track,
   judge,
   time,
   frame,
+  partner,
   practice,
   demo,
   pause,
@@ -199,6 +245,7 @@ export function Stage({
   const focus = hit && time - judge.cues[hit.index].time < 1.4
   const remaining = target ? clamp((target.time + wrap - time) / (period * 2)) : 0
   const hint = guidance(frame.body, frame.face)
+  const crossed = partner && (frame.x ?? 0) > (partner.frame.x ?? 1)
   return (
     <>
       <Dancer {...{ track, judge, audio }} />
@@ -211,10 +258,12 @@ export function Stage({
                 ? '重点动作 · 不记纪录'
                 : '8 拍循环 · 不计分'
               : demo
-                ? '模拟跟跳 · 不记纪录'
+                ? partner
+                  ? '双人模拟 · 不记纪录'
+                  : '模拟跟跳 · 不记纪录'
                 : practice
                   ? '自由练习 · 不计分'
-                  : '镜像跟跳'}
+                  : (partner ? '双人' : '镜像跟跳') + ' · ' + scoringNames[judge.scoring]}
           </small>
         </div>
         <div className="progress">
@@ -292,7 +341,13 @@ export function Stage({
           </button>
         </aside>
       )}
-      {!practice && (
+      {partner && (
+        <aside className="pair-board" aria-label="双人计分">
+          <PlayerScore {...{ judge, frame, demo }} number={1} side={crossed ? '右' : '左'} />
+          <PlayerScore {...partner} demo={demo} number={2} side={crossed ? '左' : '右'} />
+        </aside>
+      )}
+      {!practice && !partner && (
         <aside className="score">
           <div className="total">{String(judge.score).padStart(5, '0')}</div>
           <strong>
@@ -347,7 +402,9 @@ export function Stage({
           {!audio.readyState ? '正在加载音乐…' : beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
         </div>
       )}
-      {beats <= 0 && !practice && !demo && hint && <div className="warning">{hint}</div>}
+      {beats <= 0 && !practice && !demo && !partner && hint && (
+        <div className="warning">{hint}</div>
+      )}
       <div className="beatline">
         {[0, 1, 2, 3].map((i) => (
           <i

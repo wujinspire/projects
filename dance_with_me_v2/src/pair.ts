@@ -1,10 +1,15 @@
 import type { Capture } from './camera'
+import { empty } from './score'
+import type { PlayerMode, Scoring } from './score'
 
 type Side = 'offer' | 'answer'
 export type Command = {
   action: string
   song?: number
   score?: number
+  second?: number
+  mode?: PlayerMode
+  scoring?: Scoring
   next?: number
   move?: string
 }
@@ -65,7 +70,7 @@ export function connect(
     const msg = JSON.parse(data)
     if (msg.ping) send({ pong: msg.ping })
     if (msg.pong) rtt = performance.now() - msg.pong
-    if (msg.frame) receive?.(msg.frame, msg.latency + rtt / 2)
+    if (msg.frame) receive?.([msg.frame, msg.partner ?? empty], msg.latency + rtt / 2)
     if (msg.action === 'preview-on') preview?.('')
     if (msg.action === 'preview-off') preview?.(null)
     if (msg.action) control?.(msg)

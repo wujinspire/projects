@@ -5,8 +5,8 @@ import { playMusic, stage } from './catalog'
 import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
 import type { Command } from './pair'
-import { captureTime, empty, Judge, windowSec } from './score'
-import type { Frame, Hit } from './score'
+import { captureTime, empty, Judge, solo, windowSec } from './score'
+import type { Hit, Players } from './score'
 import { SpeedPicker, Stage } from './Stage'
 import { CameraView, PhoneMirror, useCamera } from './vision'
 import type { PhoneLink } from './vision'
@@ -39,13 +39,14 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
   const canMirror = !phone || (!phone.status && checking && phone.preview !== null)
   const visible = canMirror && showSelf
 
-  function check(frame: Frame, latency: number) {
+  function check(players: Players, latency: number) {
     if (audio.paused || audio.seeking || audio.readyState < 3 || latency >= 500) return
     const t = captureTime(audio, latency + displayDelay)
-    if (!attempt.current && t < cue.time + windowSec) attempt.current = new Judge([cue])
+    if (!attempt.current && t < cue.time + windowSec)
+      attempt.current = new Judge([cue], judge.scoring)
     const current = attempt.current
     if (!current || current.hits.length) return
-    current.sample(t, frame.body)
+    current.sample(t, solo(players).body)
     if (current.hits.length) setResult(current.hits[0])
   }
 
@@ -56,7 +57,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
     setShowSelf(enabled && !phone)
   }
 
-  const capture = useEffectEvent((frame: Frame, latency: number) => {
+  const capture = useEffectEvent((frame: Players, latency: number) => {
     if (!checking) return
     if (phoneStatus) setPhoneStatus('')
     check(frame, latency)

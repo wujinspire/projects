@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { chart, target } from '../src/dance'
+import type { Body, Cue } from '../src/dance'
+import { cameraHint, candidate, canJoin, distinct, pairHint, Partners } from '../src/duo'
+import { empty, handsUp, Judge, nobody, parts, solo } from '../src/score'
+import type { Frame, Players, Scoring } from '../src/score'
+import songs from '../src/tracks.json'
+
+const cues = chart(songs[0])
+
+function person(x: number, pose: Body = target('open')): Frame {
+  return { ...empty, body: pose, x }
+}
+
+function join(seats: Partners, pair: Players, now: number) {
+  seats.place(pair, now - 120)
+  seats.place(pair, now - 60)
+  return seats.place(pair, now)
+}
+
+test('Mirrored left and right seats survive reordered detections, gaps and re-entry', () => {
+  const seats = new Partners()
+  const a = person(0.18)
+  const b = person(0.73, target('cross'))
+  assert.deepEqual(join(seats, [b, a], 10), [a, b])
+  assert.deepEqual(seats.place([a, b], 75), [a, b])
+  assert.deepEqual(seats.place([b, empty], 140), [empty, b])
+  assert.deepEqual(seats.place(nobody, 205), nobody)
+  assert.deepEqual(seats.place([empty, a], 460), [a, empty])
+  assert.deepEqual(seats.place([a, b], 570), [a, b])
+  assert.deepEqual(join(seats, [b, empty], 2600), [empty, b])
+  assert.equal(solo([empty, b]), b)
+})
+
+test('Tracks keep their direction across a short crossing and drop an ambiguous frame', () => {
+  const seats = new Partners()
+  join(seats, [person(0.2), person(0.8)], -100)
+  for (const [i, x] of [0.2, 0.28, 0.36, 0.44, 0.5, 0.59, 0.67, 0.74].entries()) {
+    const a = person(x)
+    const b = person(1 - x, target('star'))
+    const ordered: Players = x < 0.5 ? [a, b] : [b, a]
+    if (x === 0.5) assert.deepEqual(seats.place([a, empty], i * 100), nobody)
+    else assert.deepEqual(seats.place(ordered, i * 100), [a, b])
+  }
+})
+
+test('A duplicate next to a lone dancer cannot take over the other player’s score', () => {
+  const seats = new Partners()
+  const left = person(0.25)
+  const right = person(0.75)
+  join(seats, [left, right], 10)
+  assert.deepEqual(seats.place([left, person(0.35)], 100), [left, empty])
+  assert.deepEqual(seats.place([person(0.63), right], 180), [empty, right])
+  assert.deepEqual(join(seats, [left, person(0.35)], 2700), [left, empty])
+  assert.deepEqual(join(seats, [left, right], 2920), [left, right])
+})
+
+test('A new player must persist for three frames, a confirmed player can miss frames', () => {
+  const seats = new Partners()
+  const left = person(0.23)
+  const right = person(0.74)
+  assert.deepEqual(join(seats, [left, empty], 200), [left, empty])
+  for (const t of [260, 320]) assert.deepEqual(seats.place([left, right], t), [left, empty])
+  assert.deepEqual(seats.place([left, empty], 380), [left, empty])
+  assert.deepEqual(join(seats, [left, right], 600), [left, right])
+  assert.deepEqual(seats.place([left, empty], 660), [left, empty])
+  assert.deepEqual(seats.place([left, right], 730), [left, right])
+})
+
+test('Collapsed joints cannot claim a new seat or remove a confirmed player', () => {
+  const seats = new Partners()
+  const pose = target('open')
+  pose.rightArm[2] = pose.rightArm[1]
+  const left = person(0.23)
+  const right = person(0.74)
+  const uncertain = person(0.74, pose)
+  assert.deepEqual(join(seats, [left, uncertain], 200), [left, empty])
+  assert.deepEqual(join(seats, [left, right], 400), [left, right])
+  assert.deepEqual(seats.place([left, uncertain], 480), [left, uncertain])
+})
+
+test('One body cannot trigger two-player mode, even if two faces are visible', () => {
+  const a = person(0.3)
+  const b = person(0.75)
+  const face = { ...empty, face: true, facing: true }
+  assert.equal(canJoin([a, b]), true)
+  assert.equal(canJoin([a, face]), false)
+  assert.equal(canJoin([face, face]), false)
+  assert.match(cameraHint([face, face], 'auto'), /两人请退后/)
+  assert.equal(canJoin([a, person(0.34)]), false)
+  assert.match(pairHint([a, face]), /P2/)
+  assert.match(pairHint([empty, b]), /P1/)
+  assert.equal(pairHint([a, b]), '')
+})
+
+test('Automatic mode checks the second body before joining, manual mode gives positioning help', () => {
+  const left = person(0.28)
+  const partial = target('open')
+  partial.leftArm[2].v = 0
+  const right = person(0.73, partial)
+  assert.equal(canJoin([left, right]), false)
+  assert.match(cameraHint([left, right], 'auto'), /分开站/)
+  assert.match(cameraHint([left, right], 'duo'), /P2.*左臂/)
+  assert.equal(canJoin([left, { ...right, face: true }]), true)
+  assert.match(cameraHint([left, person(0.76)], 'auto'), /确认双人/)
+  assert.match(cameraHint([person(0.45), person(0.55)], 'duo'), /分开/)
+  assert.equal(cameraHint([left, empty], 'auto'), '')
+  assert.equal(cameraHint([empty, left], 'solo'), '')
+})
+
+test('Relaxed hands-free start tolerates cropped feet but still needs both hands', () => {
+  const pose = target('raise')
+  pose.leftLeg[2].v = 0
+  assert.equal(handsUp(pose, true), true)
+  assert.equal(handsUp(pose), false)
+  pose.leftArm[2].v = 0
+  assert.equal(handsUp(pose, true), false)
+  assert.equal(handsUp(target('Ldisco'), true), false)
+  assert.equal(handsUp(target('open'), true), false)
+})
+
+function project(pose: Body, x: number, scale: number) {
+  const marks = Array.from({ length: 33 }, () => ({ x: 1 - x, y: 0.3, visibility: 1 }))
+  for (const [i, key] of parts.entries()) {
+    for (const [j, point] of pose[key].entries()) {
+      const k = [11, 12, 23, 24][i] + 2 * j
+      marks[k] = {
+        x: 1 - x - (scale * point.x) / 1280,
+        y: 0.91 + (scale * point.y) / 720,
+        visibility: point.v,
+      }
+    }
+  }
+  return candidate(marks, 1280, 720)!
+}
+
+test('Duplicate torso or head detections and extra candidates do not create extra seats', () => {
+  const a = project(target('open'), 0.22, 1)
+  const b = project(target('star'), 0.74, 0.65)
+  const c = project(target('rest'), 0.46, 0.6)
+  assert.deepEqual(distinct([null, b, a]), [a, b])
+  assert.deepEqual(distinct([a, { ...a, x: a.x + 0.03 }]), [a])
+  assert.deepEqual(distinct([{ ...a, x: a.x + 0.16, quality: 0 }, a]), [a])
+  assert.deepEqual(distinct([b, { ...c, quality: 1 }, a]), [a, b])
+})
+
+function perform(scoring: Scoring, sample: (cue: Cue, i: number) => Body | null, delay = 0) {
+  const judge = new Judge(cues, scoring)
+  for (const [i, cue] of cues.entries()) judge.sample(cue.time + delay, sample(cue, i))
+  judge.advance(Infinity)
+  return judge
+}
+
+test('Relaxed grading rewards approximate gestures and natural timing, but not replaying a pose', () => {
+  function approximate(cue: Cue) {
+    const user = structuredClone(cue.pose)
+    user.leftArm[1].y += 23
+    user.leftArm[2].y += 58
+    user.rightArm[2].x -= 43
+    user.leftLeg[1].x -= 22
+    return user
+  }
+  const easy = perform('relaxed', approximate, 0.245)
+  const strict = perform('strict', approximate, 0.245)
+  const still = perform('relaxed', () => target('open'))
+  assert.ok(easy.score > 7800)
+  assert.ok(easy.score > strict.score + 1500)
+  assert.ok(still.score < 200)
+  assert.equal(perform('relaxed', () => null).score, 0)
+  assert.equal(perform('relaxed', (c) => c.pose, 0.48).score, 0)
+  console.log('Approximate gestures', {
+    relaxed: easy.score,
+    strict: strict.score,
+    still: still.score,
+  })
+})
+
+test('Same steps at two distances give identical scores regardless of face and side', () => {
+  for (const mode of ['relaxed', 'strict'] as const) {
+    const a = perform(mode, (cue) => project(cue.pose, 0.23, 1.04).body)
+    const b = perform(mode, (cue) => project(cue.pose, 0.79, 0.64).body)
+    assert.equal(a.score, 10000)
+    assert.equal(a.score, b.score)
+    assert.equal(a.longest, b.longest)
+    assert.deepEqual(
+      a.hits.map((h) => h.score),
+      b.hits.map((h) => h.score),
+    )
+  }
+})
+
+test('One missing player loses only their own points and combo', () => {
+  const a = perform('relaxed', (cue) => cue.pose)
+  const b = perform('relaxed', (cue, i) => (i >= 30 && i < 40 ? null : cue.pose))
+  assert.equal(a.longest, cues.length)
+  assert.equal(b.longest, 38)
+  assert.equal(b.score, Math.round((10000 * (cues.length - 10)) / cues.length))
+  for (let i = 30; i < 40; i++) {
+    assert.equal(a.hits[i].score, 100)
+    assert.equal(b.hits[i].score, 0)
+    assert.equal(b.hits[i].pose, null)
+  }
+})
+
+test('Visible arms can score without hips, but a face or hidden limbs cannot', () => {
+  const upper = target('open')
+  for (const key of ['leftLeg', 'rightLeg'] as const) {
+    for (const p of upper[key]) p.v = 0
+  }
+  const { body } = project(upper, 0.28, 0.8)
+  const judge = new Judge(cues.slice(0, 1), 'relaxed')
+  judge.sample(cues[0].time, body)
+  judge.advance(Infinity)
+  assert.deepEqual(judge.hits[0].parts, [1, 1, 0, 0, 0])
+  assert.equal(judge.score, 6000)
+  upper.leftArm[2].v = 0
+  assert.equal(project(upper, 0.28, 0.8), null)
+  const face = { ...empty, face: true, facing: true }
+  assert.equal(canJoin([face, face]), false)
+  assert.match(pairHint([face, person(0.8)]), /P1 退后/)
+})
+
+test('Both grading modes are symmetric across the full catalog, at different scales and offsets', () => {
+  for (const track of songs) {
+    const dance = chart(track)
+    for (const mode of ['relaxed', 'strict'] as const) {
+      const left = new Judge(dance, mode)
+      const right = new Judge(dance, mode)
+      for (const [i, cue] of dance.entries()) {
+        const delay = ((i % 5) - 2) * 0.09
+        const pose = structuredClone(cue.pose)
+        pose.leftArm[1].y += 24
+        pose.rightLeg[1].x -= 13
+        left.sample(cue.time + delay, project(pose, 0.25, 0.96).body)
+        right.sample(cue.time + delay, project(pose, 0.75, 0.68).body)
+      }
+      left.advance(Infinity)
+      right.advance(Infinity)
+      assert.equal(left.score, right.score, track.title)
+      assert.equal(left.longest, right.longest)
+      assert.deepEqual(
+        left.hits.map((h) => h.grade),
+        right.hits.map((h) => h.grade),
+      )
+    }
+  }
+})

@@ -14,10 +14,11 @@ import { useEffect, useRef, useState } from 'react'
 import { camera } from './camera'
 import type { Capture } from './camera'
 import { levels, songs } from './catalog'
+import { cameraHint } from './duo'
 import { connect } from './pair'
 import type { Command } from './pair'
-import { empty, guidance } from './score'
-import type { Frame } from './score'
+import { nobody, scoringNames, solo } from './score'
+import type { Frame, PlayerMode, Players, Scoring } from './score'
 
 export function useStayAwake() {
   useEffect(() => {
@@ -44,15 +45,15 @@ export function useStayAwake() {
   }, [])
 }
 
-export function useCamera(active: boolean, receive?: Capture) {
+export function useCamera(active: boolean, receive?: Capture, mode: PlayerMode = 'solo') {
   const video = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
   const [status, setStatus] = useState('等待摄像头')
   const [retryable, setRetryable] = useState(false)
   const [retry, setRetry] = useState(0)
   const [device, setDevice] = useState('')
-  const fn = useRef(receive)
-  fn.current = receive
+  const fn = useRef({ receive, mode })
+  fn.current = { receive, mode }
   const scoring = !!receive
   useEffect(() => {
     if (!active) return
@@ -62,8 +63,9 @@ export function useCamera(active: boolean, receive?: Capture) {
         setStatus(message)
         setRetryable(error)
       },
-      scoring ? (...args) => fn.current?.(...args) : undefined,
+      scoring ? (...args) => fn.current.receive?.(...args) : undefined,
       device,
+      () => fn.current.mode,
     )
   }, [active, retry, scoring, device])
   const videoProps = {
@@ -226,10 +228,62 @@ export function Code({ room }: { room: string }) {
   )
 }
 
-export function Signal({ frame }: { frame: Frame }) {
+export function PlaySettings({
+  mode,
+  scoring,
+  onMode,
+  onScoring,
+}: {
+  mode: PlayerMode
+  scoring: Scoring
+  onMode: (mode: PlayerMode) => void
+  onScoring: (scoring: Scoring) => void
+}) {
+  return (
+    <div className="play-settings">
+      <div role="group" aria-label="跟跳人数">
+        {(['auto', 'solo', 'duo'] as const).map((option, i) => (
+          <button key={option} aria-pressed={mode === option} onClick={() => onMode(option)}>
+            {['自动', '单人', '双人'][i]}
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label="评分模式">
+        {(['relaxed', 'strict'] as const).map((option) => (
+          <button key={option} aria-pressed={scoring === option} onClick={() => onScoring(option)}>
+            {scoringNames[option]}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function faceLabel(frame: Frame) {
   let face = frame.face ? (frame.facing ? '人脸正面入镜' : '已检测到人脸') : '未检测到人脸'
   if (frame.faceStatus === 'loading') face = '人脸加载中'
   if (frame.faceStatus === 'unavailable') face = '人脸提示不可用'
+  return face
+}
+
+export function Signal({ players, duo }: { players: Players; duo: boolean }) {
+  if (duo)
+    return (
+      <div className="player-signals">
+        {players.map((player, i) => (
+          <section key={i} className={'seat p' + (i + 1)} aria-label={'P' + (i + 1) + ' 识别状态'}>
+            <strong>{i ? 'P2 右侧' : 'P1 左侧'}</strong>
+            <span className={player.body ? 'ok' : ''}>
+              <Camera /> {player.body ? '已入镜' : '等待入镜'}
+            </span>
+            <span className={player.face ? 'ok' : ''}>
+              <ScanFace /> {faceLabel(player)}
+            </span>
+          </section>
+        ))}
+      </div>
+    )
+  const frame = solo(players)
   return (
     <div className="signals">
       <span className={frame.body ? 'ok' : ''}>
@@ -238,7 +292,7 @@ export function Signal({ frame }: { frame: Frame }) {
       </span>
       <span className={frame.face ? 'ok' : ''}>
         <ScanFace />
-        {face}
+        {faceLabel(frame)}
       </span>
     </div>
   )
@@ -252,20 +306,35 @@ export function Phone({ room }: { room: string }) {
   const [drill, setDrill] = useState('')
   const [checking, setChecking] = useState(false)
   const [connection, setConnection] = useState('正在连接大屏…')
-  const [frame, setFrame] = useState(empty)
-  const [{ action, song, score, next }, setCommand] = useState<Command>({ action: 'setup' })
+  const [players, setPlayers] = useState<Players>(nobody)
+  const [mode, setMode] = useState<PlayerMode>('auto')
+  const [scoring, setScoring] = useState<Scoring>('relaxed')
+  const [points, setPoints] = useState([0, 0])
+  const [{ action, song, score, second, next }, setCommand] = useState<Command>({ action: 'setup' })
+  const duo = mode === 'duo' && !checking
   const ready = action === 'ready' || action === 'resume-ready'
   const playing = action === 'playing'
   const moving = playing || checking
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
   const active = enabled && !connection && (!done || checking)
-  const cam = useCamera(active, (frame, latency) => {
-    link.current?.send({ frame, latency })
-    setFrame(frame)
-  })
+  const cam = useCamera(
+    active,
+    (pair, latency) => {
+      link.current?.send({ frame: pair[0], partner: pair[1], latency })
+      setPlayers(pair)
+    },
+    checking ? 'solo' : mode,
+  )
   useEffect(() => {
     const peer = connect(room, 'answer', setConnection, undefined, (message) => {
+      if (message.mode) setMode(message.mode)
+      if (message.scoring) setScoring(message.scoring)
+      if (message.action === 'settings') return
+      if (message.action === 'scores' || message.action === 'playing') {
+        setPoints([message.score ?? 0, message.second ?? 0])
+        if (message.action === 'scores') return
+      }
       if (message.action === 'mirror-hide' || message.action === 'mirror-show') {
         setHidden(message.action === 'mirror-hide')
         return
@@ -280,7 +349,7 @@ export function Phone({ room }: { room: string }) {
         return
       }
       setCommand(message)
-      if (message.action === 'done') setFrame(empty)
+      if (message.action === 'done') setPlayers(nobody)
     })
     link.current = peer
     return () => peer.close()
@@ -358,7 +427,12 @@ export function Phone({ room }: { room: string }) {
                 <Smartphone /> PHONE CAMERA
               </div>
               <h2>手机摄像头</h2>
-              <p>{connection || '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。'}</p>
+              <p>
+                {connection ||
+                  (duo
+                    ? '大屏已连接 · 手机横放，两人分站画面左右。'
+                    : '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。')}
+              </p>
             </>
           )}
           {!connection && !enabled && (
@@ -369,7 +443,14 @@ export function Phone({ room }: { room: string }) {
           {done && !connection && !drill && (
             <>
               <div className="kicker">{songs.find((track) => track.id === song)?.title}</div>
-              <h2>{score} 分</h2>
+              {second !== undefined ? (
+                <h2 className="pair-totals">
+                  <span className="p1">P1 {score}</span>
+                  <span className="p2">P2 {second}</span>
+                </h2>
+              ) : (
+                <h2>{score} 分</h2>
+              )}
               <p>摄像头已关闭，选歌后重新开启。</p>
               <div className="twins">
                 <button
@@ -422,12 +503,30 @@ export function Phone({ room }: { room: string }) {
           )}
           {active && (
             <>
-              {!cam.status && <Signal frame={frame} />}
+              {action === 'ready' && (
+                <PlaySettings
+                  mode={mode}
+                  scoring={scoring}
+                  onMode={(mode) => link.current?.send({ action: 'settings', mode })}
+                  onScoring={(scoring) => link.current?.send({ action: 'settings', scoring })}
+                />
+              )}
+              {!cam.status &&
+                (duo && (playing || action === 'paused') ? (
+                  <div className="pair-totals">
+                    <span className="p1">P1 {points[0]}</span>
+                    <span className="p2">P2 {points[1]}</span>
+                  </div>
+                ) : (
+                  <Signal players={players} duo={duo} />
+                ))}
               <p className="feedback" role="status">
                 {cam.status ||
-                  guidance(frame.body, frame.face) ||
+                  cameraHint(players, checking ? 'solo' : mode) ||
                   (ready || action === 'setup'
-                    ? '双手举高 1 秒，自动开跳'
+                    ? duo
+                      ? '一起举高双手 1 秒'
+                      : '双手举高 1 秒，自动开跳'
                     : checking
                       ? '重点动作 · ' + drill
                       : playing

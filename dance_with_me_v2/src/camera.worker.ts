@@ -10,7 +10,7 @@ ready.then(
 )
 self.onmessage = async ({ data }) => {
   const detect = await ready
-  const frame = detect(data.image, data.time)
+  const [frame, partner] = await detect(data.image, data.time, data.mode ?? 'solo')
   data.image.close()
-  self.postMessage({ frame, time: data.time })
+  self.postMessage({ frame, partner, time: data.time })
 }

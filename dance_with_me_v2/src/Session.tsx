@@ -16,9 +16,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
-import { best, clock, music, playMusic, songs, stage } from './catalog'
-import { captureTime, empty, guidance, handsUp, Judge } from './score'
-import type { Frame } from './score'
+import { best, bestKey, clock, music, playMusic, songs, stage } from './catalog'
+import { demoPair } from './coach'
+import { cameraHint, canJoin, Partners } from './duo'
+import { captureTime, handsUp, Judge, nobody, scoringNames, solo } from './score'
+import type { PlayerMode, Players, Scoring } from './score'
 import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
 import {
@@ -26,6 +28,7 @@ import {
   CameraView,
   Code,
   PhoneMirror,
+  PlaySettings,
   Signal,
   useCamera,
   usePair,
@@ -44,37 +47,65 @@ type Props = {
 
 const startGesture = { name: '举手开场', pose: target('raise') }
 
+function simulate(judge: Judge, time: number, beat: number) {
+  const index = judge.cues.findIndex((c) => c.beat > beat)
+  const pose = danceAt(judge.cues, index < 0 ? judge.cues.length : index, beat)
+  judge.sample(time, pose)
+  return pose
+}
+
 export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [mode, change] = useState<Mode>(initial)
   const [state, setState] = useState<State>('setup')
-  const [reading, setFrame] = useState<Frame | null>(null)
+  const [reading, setFrame] = useState<Players | null>(null)
+  const [playerMode, setPlayerMode] = useState<PlayerMode>('auto')
+  const [scoring, setScoring] = useState<Scoring>('relaxed')
+  const [selected, setSelected] = useState(0)
+  const partners = useRef(new Partners())
+  const joinedAt = useRef(0)
   const [showSelf, setShowSelf] = useState(true)
   const [phoneHint, setPhoneHint] = useState('')
   const [displayDelay, setDisplayDelay] = useState(0)
-  const frame = reading ?? empty
+  const players = reading ?? nobody
   const [time, setTime] = useState(0)
   const [error, setError] = useState('')
   const [record, setRecord] = useState(false)
   const cues = useMemo(() => chart(track), [track])
-  const [judge, reset] = useState(() => new Judge(cues))
+  const [[judge, partner], reset] = useState<[Judge, Judge?]>(() => [new Judge(cues)])
   const audio = useRef<HTMLAudioElement>(null)
+  const demoCanvas = useRef<HTMLCanvasElement>(null)
   const last = useRef(0)
   const lastSample = useRef(0)
   const raisedAt = useRef(0)
+  const lastRaised = useRef(0)
   const [holding, setHolding] = useState(0)
   useStayAwake()
   const practice = mode === 'practice'
   const demo = mode === 'demo'
   const remote = mode === 'phone'
   const recovering = state === 'setup' && time > 0
+  const configuring = state === 'setup' && !recovering
+  const scanMode = configuring ? playerMode : partner ? 'duo' : 'solo'
+  const duo = scanMode === 'duo'
+  const frame = duo ? players[0] : solo(players)
+  const result = selected && partner ? partner : judge
+  const saved = partner ? 'P1 ' + judge.score + ' · P2 ' + partner.score : judge.score + ' 分'
   const firstMove = recovering ? (cues[judge.hits.length] ?? cues[cues.length - 1]) : cues[0]
 
-  function capture(frame: Frame, latency: number) {
+  function capture(pair: Players, latency: number) {
     const now = performance.now()
     if (state === 'result' || (state === 'playing' && latency >= 500)) return
     if (phoneHint) setPhoneHint('')
-    if (state === 'setup' && handsUp(frame.body)) {
-      if (!raisedAt.current || now - last.current > 400) raisedAt.current = now
+    const twoVisible = scanMode === 'auto' && pair.every((p) => p.body)
+    if (twoVisible && canJoin(pair)) {
+      if (!joinedAt.current || now - last.current > 400) joinedAt.current = now
+      if (now - joinedAt.current >= 250) setPlayerMode('duo')
+    } else joinedAt.current = 0
+    const dancers = duo ? pair : [solo(pair)]
+    const raised = dancers.every((p) => handsUp(p.body, scoring === 'relaxed'))
+    if (state === 'setup' && !twoVisible && raised) {
+      if (!raisedAt.current || now - lastRaised.current > 350) raisedAt.current = now
+      lastRaised.current = now
       const held = now - raisedAt.current
       setHolding(held)
       if (held >= 1000) {
@@ -82,22 +113,32 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
         setHolding(0)
         start(mode, recovering)
       }
-    } else if (raisedAt.current) {
+    } else if (raisedAt.current && (!duo || now - lastRaised.current > 180)) {
       raisedAt.current = 0
       setHolding(0)
     }
     last.current = now
-    setFrame(frame)
+    const positioned = duo && !configuring ? partners.current.place(pair, now) : pair
+    setFrame(positioned)
     if (state === 'playing' && audio.current!.readyState >= 3) {
       const sampleTime = captureTime(audio.current!, latency)
       if (sampleTime < lastSample.current) return
       lastSample.current = sampleTime
-      judge.sample(sampleTime, frame.body, displayDelay)
+      const count = judge.hits.length
+      judge.sample(sampleTime, (partner ? positioned[0] : solo(pair)).body, displayDelay)
+      partner?.sample(sampleTime, positioned[1].body, displayDelay)
+      if (remote && partner && count !== judge.hits.length) {
+        phone.peer.current?.send({ action: 'scores', score: judge.score, second: partner.score })
+      }
     }
   }
   const local = mode === 'local' || (practice && showSelf)
-  const cam = useCamera(local && state !== 'result', practice ? undefined : capture)
-  const phone = usePair(remote, capture, ({ action, song }) => {
+  const cam = useCamera(local && state !== 'result', practice ? undefined : capture, scanMode)
+  const phone = usePair(remote, capture, ({ action, song, mode: choice, scoring: rule }) => {
+    if (action === 'settings' && configuring) {
+      if (choice === 'auto' || choice === 'solo' || choice === 'duo') setPlayerMode(choice)
+      if (rule === 'relaxed' || rule === 'strict') setScoring(rule)
+    }
     if (action === 'preview-on') setShowSelf(true)
     if (action === 'start' && state === 'setup' && ready) start(mode, recovering)
     if (action === 'pause' && state === 'playing') pause()
@@ -122,10 +163,18 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const localPreview = local && showPreview && (cam.streaming || (practice && state === 'playing'))
   const shared = remote && !status && phone.preview !== null
   const phonePreview = shared && showPreview
-  const mirror = localPreview || phonePreview
+  const duoDemo = demo && !!partner
+  const demoPreview = duoDemo && showSelf && state === 'playing'
+  const mirror = localPreview || phonePreview || demoPreview
   const inset = mirror && state === 'playing'
-  const canToggle = mode === 'local' || practice || shared
-  const hint = guidance(frame.body, frame.face)
+  const canToggle = mode === 'local' || practice || shared || duoDemo
+  const hint = holding ? '' : cameraHint(players, scanMode)
+
+  useEffect(() => {
+    if (remote && !phone.status) {
+      phone.peer.current?.send({ action: 'settings', mode: scanMode, scoring })
+    }
+  }, [remote, phone.status, phone.peer, scanMode, scoring])
 
   useEffect(() => {
     if (!remote || state !== 'setup' || !ready) return
@@ -160,7 +209,14 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     last.current = performance.now()
     if (!resume) {
       player.currentTime = 0
-      reset(new Judge(cues))
+      const two = next !== 'practice' && (duo || (scanMode === 'auto' && canJoin(players)))
+      partners.current = new Partners()
+      if (two) {
+        setPlayerMode('duo')
+        partners.current.place(players, last.current)
+      }
+      reset([new Judge(cues, scoring), two ? new Judge(cues, scoring) : undefined])
+      setSelected(0)
       setTime(0)
       setRecord(false)
     }
@@ -171,7 +227,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
     change(next)
     setState('playing')
-    phone.peer.current?.send({ action: 'playing' })
+    phone.peer.current?.send({
+      action: 'playing',
+      score: resume ? judge.score : 0,
+      second: resume ? partner?.score : 0,
+    })
     play(!!error)
   }
 
@@ -232,14 +292,16 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   function finish() {
     if (practice) audio.current!.playbackRate = 1
     else judge.advance(Infinity)
+    partner?.advance(Infinity)
     phone.peer.current?.send({
       action: 'done',
       score: judge.score,
+      second: partner?.score,
       song: track.id,
       next: nextTrack?.id,
     })
-    if (!demo && !practice && judge.score > best(track)) {
-      localStorage.setItem('best-' + track.id, String(judge.score))
+    if (!demo && !practice && !partner && judge.score > best(track, scoring)) {
+      localStorage.setItem(bestKey(track, scoring), String(judge.score))
       setRecord(true)
     }
     setState('result')
@@ -269,13 +331,19 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       setTime(t)
       if (demo) {
         const beat = ((t - 0.09 - track.offset) * track.bpm) / 60
-        const index = cues.findIndex((c) => c.beat > beat)
-        judge.sample(t, danceAt(cues, index < 0 ? cues.length : index, beat))
+        const first = simulate(judge, t, beat)
+        if (partner) {
+          const late = beat - 0.65 - 0.45 * Math.sin((beat * Math.PI) / 16)
+          const second = simulate(partner, t, late)
+          if (demoCanvas.current) {
+            demoPair(demoCanvas.current.getContext('2d')!, first, second, beat)
+          }
+        }
       } else if (!practice && performance.now() - last.current > 1500) interrupt()
     }
     update()
     return () => cancelAnimationFrame(handle)
-  }, [state, track, cues, judge, demo, practice])
+  }, [state, track, judge, partner, demo, practice])
 
   useEffect(() => {
     if (!practice && !demo && status) {
@@ -318,6 +386,15 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       <div className={inset ? 'self-view' : mirror ? 'sheet mirror-layout' : 'camera-root'}>
         <CameraView cam={cam} visible={localPreview} />
         {phonePreview && <PhoneMirror preview={phone.preview} />}
+        {demoPreview && (
+          <canvas
+            className="demo-pair"
+            width="640"
+            height="400"
+            ref={demoCanvas}
+            aria-label="双人模拟动作"
+          />
+        )}
         {state === 'setup' && (
           <section
             className={
@@ -334,16 +411,30 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             <h2>{track.title}</h2>
             {recovering && (
               <p>
-                已保留 {judge.score} 分 · 从 {clock(time)} 继续
+                已保留 {saved} · 从 {clock(time)} 继续
               </p>
+            )}
+            {configuring && (
+              <PlaySettings
+                mode={playerMode}
+                scoring={scoring}
+                onMode={setPlayerMode}
+                onScoring={setScoring}
+              />
             )}
             {mode === 'choose' ? (
               <>
-                <p>跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。</p>
+                <p>
+                  {duo
+                    ? '共用一个镜头，P1 站左侧，P2 站右侧。两人各自计分。'
+                    : playerMode === 'auto'
+                      ? '自动识别 1–2 人。双人左右分站，各自计分。'
+                      : '跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。'}
+                </p>
                 <button className="option" onClick={() => change('local')}>
                   <Camera />
                   <span>
-                    本机摄像头<small>全身入镜，实时评分</small>
+                    本机摄像头<small>{duo ? '双人同屏，独立评分' : '全身入镜，实时评分'}</small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -361,20 +452,24 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                   </button>
                   <button className="secondary" onClick={() => start('demo')}>
                     <CirclePlay />
-                    模拟跟跳
+                    {duo ? '双人模拟' : '模拟跟跳'}
                   </button>
                 </div>
-                <p className="note">练习和模拟无需摄像头，不记录成绩。</p>
+                <p className="note">
+                  {duo
+                    ? '双人模拟中 P2 偶尔慢一拍，无需摄像头。'
+                    : '练习和模拟无需摄像头，不记录成绩。'}
+                </p>
               </>
             ) : (
               <>
                 {remote && status && (
                   <>
-                    <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。</p>
+                    <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。{duo && '建议横放手机。'}</p>
                     <Code room={phone.room} />
                   </>
                 )}
-                {ready && <Signal frame={frame} />}
+                {ready && <Signal players={players} duo={duo} />}
                 <p className="feedback" role="status">
                   {status ||
                     (!reading &&
@@ -382,7 +477,9 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                     hint ||
                     (holding
                       ? '保持举手 · ' + Math.floor(holding / 10) + '%'
-                      : '双手举高 1 秒，自动开跳')}
+                      : duo
+                        ? '一起举高双手 1 秒'
+                        : '双手举高 1 秒，自动开跳')}
                 </p>
                 {ready && (
                   <div className={hint ? 'tutorial' : 'tutorial with-gesture'}>
@@ -468,7 +565,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             {!practice && !demo && !ready ? (
               <>
                 <p role="status">{status || phoneHint || '摄像头信号中断，正在等待画面恢复'}</p>
-                <p>已保留 {judge.score} 分 · 重连后可以从这里继续</p>
+                <p>已保留 {saved} · 重连后可以从这里继续</p>
                 <button className="primary" onClick={reconnect}>
                   重新连接
                 </button>
@@ -497,6 +594,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       {state === 'playing' && (
         <Stage
           {...{ track, judge, time, frame, practice, demo, pause }}
+          partner={partner && { judge: partner, frame: players[1] }}
           audio={audio.current!}
           seek={practice ? seek : undefined}
           mirror={canToggle ? { visible: showSelf, toggle: toggleMirror } : undefined}
@@ -510,34 +608,67 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
               ? '模拟成绩 · 不记纪录'
               : practice
                 ? '练习完成'
-                : record
-                  ? '新的个人最佳！'
-                  : '本次成绩'}
+                : partner
+                  ? '双人成绩 · ' + scoringNames[scoring]
+                  : record
+                    ? '新的个人最佳 · ' + scoringNames[scoring]
+                    : '本次成绩 · ' + scoringNames[scoring]}
           </div>
           <h2>{track.title}</h2>
           {!practice && (
             <>
-              <div className="final-score">
-                {judge.score}
-                <small> / 10,000</small>
-              </div>
+              {partner ? (
+                <div className="pair-results" role="group" aria-label="选择复盘玩家">
+                  {[judge, partner].map((card, i) => (
+                    <button
+                      key={i}
+                      className={'p' + (i + 1)}
+                      aria-pressed={selected === i}
+                      aria-label={'查看 P' + (i + 1) + ' 成绩'}
+                      onClick={() => setSelected(i)}
+                    >
+                      <strong>P{i + 1}</strong>
+                      <span className="final-score">{card.score}</span>
+                      <small>最长 {card.longest} 连击</small>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="final-score">
+                  {judge.score}
+                  <small> / 10,000</small>
+                </div>
+              )}
               <div className="summary">
+                {partner && <b className={'p' + (selected + 1)}>P{selected + 1}</b>}
                 <span>
                   完美动作{' '}
                   <b>
-                    {judge.hits.filter((hit) => hit.grade === 'PERFECT').length}/{cues.length}
+                    {result.hits.filter((hit) => hit.grade === 'PERFECT').length}/{cues.length}
                   </b>
                 </span>
                 <span>
-                  最长连击 <b>{judge.longest}</b>
+                  {partner ? (
+                    <>
+                      最高单拍 <b>{Math.max(...result.hits.map((h) => h.score))}</b>
+                    </>
+                  ) : (
+                    <>
+                      最长连击 <b>{judge.longest}</b>
+                    </>
+                  )}
                 </span>
               </div>
-              <p className="note">动作匹配度 · 节拍与动作变化另计</p>
+              <p className="note">
+                {partner
+                  ? '点上方分数切换玩家 · 每人满分 10,000'
+                  : '动作匹配度 · 节拍与动作变化另计'}
+              </p>
               <Parts
                 values={Array.from(
                   { length: 5 },
                   (_, i) =>
-                    judge.hits.reduce((total, hit) => total + hit.parts[i], 0) / cues.length,
+                    result.hits.reduce((total, hit) => total + hit.parts[i], 0) / cues.length,
                 )}
               />
             </>
@@ -560,7 +691,10 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
           <div className="after-song">
             {!practice && (
               <Review
-                {...{ judge, demo, track, displayDelay }}
+                key={selected}
+                {...{ demo, track, displayDelay }}
+                judge={result}
+                player={partner ? 'P' + (selected + 1) : undefined}
                 audio={audio.current!}
                 phone={remote ? phone : undefined}
               />
