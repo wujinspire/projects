@@ -20,7 +20,9 @@ export async function detector() {
     load('/vision/pose-full.task').then((response) => response.arrayBuffer()),
   ])
   files.wasmBinaryPath = URL.createObjectURL(wasm)
+  // On iOS Chrome, MediaPipe's canvas fallback tries to access document inside the worker.
   const pose = await PoseLandmarker.createFromOptions(files, {
+    canvas: new OffscreenCanvas(1, 1),
     baseOptions: { modelAssetBuffer: new Uint8Array(model) },
     runningMode: 'IMAGE',
     numPoses: 2,
@@ -31,6 +33,7 @@ export async function detector() {
   let face: FaceDetector | undefined
   let faceStatus: Frame['faceStatus'] = 'loading'
   FaceDetector.createFromOptions(files, {
+    canvas: new OffscreenCanvas(1, 1),
     baseOptions: { modelAssetPath: '/vision/face.tflite' },
     minDetectionConfidence: 0.5,
   })

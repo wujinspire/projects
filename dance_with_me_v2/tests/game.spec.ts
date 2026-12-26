@@ -791,6 +791,9 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(qr.locator('canvas')).toBeVisible()
   await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
   const phone = await browser.newPage({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 ' +
+      '(KHTML, like Gecko) CriOS/143.0.7499.108 Mobile/15E148 Safari/604.1',
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
@@ -827,6 +830,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await expect(button(phone, '开始跟跳')).toHaveCount(0)
   loadPose()
   await phone.setViewportSize({ width: 390, height: 844 })
+  await expect(phone.getByText(/已检测到人脸|正面入镜/)).toBeVisible(modelLoad)
   await button(phone, '关闭大屏预览').click()
   await expect(mirror).toHaveCount(0)
   await button(phone, '开启大屏预览').click()
