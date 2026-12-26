@@ -80,6 +80,22 @@ test('A sudden duplicate cannot follow a moving player across to the other seat'
   }
 })
 
+test('Ignore sudden jumps on either side but allow movement after a gap', () => {
+  for (const flip of [false, true]) {
+    const seats = new Partners()
+    const pair = (x: number): Players =>
+      flip ? [person(1 - x), person(0.75)] : [person(0.25), person(x)]
+    const start = pair(0.75)
+    join(seats, start, 0)
+    const one: Players = flip ? [empty, start[1]] : [start[0], empty]
+    assert.deepEqual(seats.place(pair(0.46), 83), one)
+    assert.deepEqual(seats.place(pair(0.41), 166), one)
+    assert.deepEqual(seats.place(start, 250), start)
+    const moved = pair(0.46)
+    assert.deepEqual(seats.place(moved, 500), moved)
+  }
+})
+
 test('A new player must persist for three frames, a confirmed player can miss frames', () => {
   const seats = new Partners()
   const left = person(0.23)

@@ -180,7 +180,7 @@ test('A stalled first audio request retries without another tap or a speed reset
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('A stalled song resumes at the same beat with its score intact', async ({ page }) => {
+async function stallSong(page: Page, delay = 0) {
   const data = readFileSync('public/music/01.mp3')
   const chunk = data.subarray(0, 172_000)
   let resume!: () => void
@@ -189,21 +189,33 @@ test('A stalled song resumes at the same beat with its score intact', async ({ p
   })
   let online = false
   await page.route('**/music/01.mp3', async (route) => {
-    if (online) return route.continue()
-    if (route.request().headers().range !== 'bytes=0-') {
+    if (online) {
+      if (!delay) return route.continue()
+      await new Promise((resolve) => setTimeout(resolve, delay))
+    } else if (route.request().headers().range !== 'bytes=0-') {
       await stalled
       return route.abort()
     }
+    const body = online ? data : chunk
     return route.fulfill({
       status: 206,
       headers: {
-        'Content-Range': 'bytes 0-' + (chunk.length - 1) + '/' + data.length,
+        'Content-Range': 'bytes 0-' + (body.length - 1) + '/' + data.length,
         'Accept-Ranges': 'bytes',
         'Content-Type': 'audio/mpeg',
       },
-      body: chunk,
+      body,
     })
   })
+  return async () => {
+    online = true
+    await button(page, '继续').click()
+    resume()
+  }
+}
+
+test('A stalled song resumes at the same beat with its score intact', async ({ page }) => {
+  const reconnect = await stallSong(page)
   await button(page, '开始跳舞').click()
   await button(page, '模拟跟跳').click()
   await expectScore(page)
@@ -213,12 +225,34 @@ test('A stalled song resumes at the same beat with its score intact', async ({ p
   await expect(page.getByRole('alert')).toContainText('音乐加载中断')
   const before = await currentTime(page)
   expect(before).toBeGreaterThan(5)
-  online = true
-  await button(page, '继续').click()
-  resume()
+  await reconnect()
   await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 0.1)
   await expect(page.getByText('3 连击')).toBeVisible()
   expect(Number(await score.innerText())).toBeGreaterThan(Number(points))
+})
+
+test('Both scores and combos survive a slow music reconnect', async ({ page }) => {
+  const reconnect = await stallSong(page, 10_200)
+  await button(page, '开始跳舞').click()
+  await button(page, '双人').click()
+  await button(page, '双人模拟').click()
+  const scores = page.locator('.player-score .total')
+  const combos = page.locator('.player-line strong')
+  await expect(page.getByText('音乐缓冲中…')).toBeVisible()
+  await expect(combos).toHaveText(['2 连击', '2 连击'])
+  const points = await scores.allInnerTexts()
+  await expect(page.getByRole('alert')).toContainText('音乐加载中断')
+  const before = await currentTime(page)
+  await reconnect()
+  await expect(page.getByText('音乐缓冲中…')).toBeVisible()
+  await expect(scores).toHaveText(points)
+  await expect(combos).toHaveText(['2 连击', '2 连击'])
+  await expect(page.getByText('音乐缓冲中…')).toHaveCount(0)
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 0.1)
+  await expect(combos.first()).toHaveText('4 连击')
+  const after = await scores.allInnerTexts()
+  expect(after).toHaveLength(2)
+  expect(after.every((score, i) => Number(score) > Number(points[i]))).toBe(true)
 })
 
 test('A song link selects the right page and next follows the filtered list', async ({ page }) => {

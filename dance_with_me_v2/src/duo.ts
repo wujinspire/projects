@@ -92,6 +92,8 @@ export function distinct(poses: (Candidate | null)[]) {
 type Position = { x: number; speed: number; time: number; samples: number }
 const confirmFrames = 3
 const motionMs = 350
+const maxSpeed = 0.0015
+const jumpLimit = 0.22
 export const rememberMs = 1400
 
 export class Partners {
@@ -112,14 +114,9 @@ export class Partners {
       result[0] = swapped ? b : a
       result[1] = swapped ? a : b
       if (Math.abs(a.x! - b.x!) < 0.16) {
-        const [d1, d2] = result.map((p, i) => {
-          const prev = old[i]
-          const error = Math.abs(p.x! - (i ? right : left))
-          return prev && now - prev.time < motionMs
-            ? Math.max(error, Math.abs(p.x! - prev.x))
-            : error
-        })
-        if (Math.max(d1, d2) > 0.22) result[d1 > d2 ? 0 : 1] = empty
+        const d1 = Math.abs(result[0].x! - left)
+        const d2 = Math.abs(result[1].x! - right)
+        if (Math.max(d1, d2) > jumpLimit) result[d1 > d2 ? 0 : 1] = empty
       }
     } else if (visible.length) {
       const player = visible[0]
@@ -136,9 +133,13 @@ export class Partners {
         continue
       }
       const dt = prev ? now - prev.time : 0
+      if (known && Math.abs(x - prev.x) > Math.max(jumpLimit, dt * maxSpeed)) {
+        result[i] = empty
+        continue
+      }
       const speed =
         prev && dt > 0 && dt < motionMs
-          ? 0.55 * prev.speed + 0.45 * clamp((x - prev.x) / dt, -0.0015, 0.0015)
+          ? 0.55 * prev.speed + 0.45 * clamp((x - prev.x) / dt, -maxSpeed, maxSpeed)
           : 0
       const samples = prev && dt < rememberMs ? prev.samples + 1 : 1
       old[i] = { x, speed, time: now, samples }

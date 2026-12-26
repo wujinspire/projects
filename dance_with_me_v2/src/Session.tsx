@@ -68,6 +68,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [displayDelay, setDisplayDelay] = useState(0)
   const players = reading ?? nobody
   const [time, setTime] = useState(0)
+  const [buffering, setBuffering] = useState(false)
   const [error, setError] = useState('')
   const [record, setRecord] = useState(false)
   const cues = useMemo(() => chart(track), [track])
@@ -322,6 +323,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     let prior = -1
     let progressed = performance.now()
     let retried = false
+    let resuming = player.currentTime > 0 && player.readyState < player.HAVE_FUTURE_DATA
     function update() {
       handle = requestAnimationFrame(update)
       const t = player.currentTime
@@ -331,9 +333,10 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
           retried = true
           progressed = performance.now()
           play(true)
-        } else if (!player.ended && idle > 8000) musicFailed()
+        } else if (!player.ended && idle > (resuming ? 15_000 : 8000)) musicFailed()
         return
       }
+      if (prior >= 0) resuming = false
       progressed = performance.now()
       prior = t
       setTime(t)
@@ -388,6 +391,8 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
         ref={audio}
         preload="auto"
         src={music(track)}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
         onError={state === 'playing' ? musicFailed : undefined}
         onEnded={state === 'playing' ? finish : undefined}
       />
@@ -599,7 +604,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       </div>
       {state === 'playing' && (
         <Stage
-          {...{ track, judge, time, frame, practice, demo, pause }}
+          {...{ track, judge, time, frame, practice, demo, pause, buffering }}
           partner={partner && { judge: partner, frame: players[1] }}
           audio={audio.current!}
           seek={practice ? seek : undefined}

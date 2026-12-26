@@ -29,6 +29,7 @@ type Props = {
   demo: boolean
   pause: () => void
   audio: HTMLAudioElement
+  buffering?: boolean
   seek?: (seconds: number) => void
   mirror?: { visible: boolean; toggle: () => void }
   drill?: { start: number; end: number; cue: Cue; paused: boolean; checking: boolean }
@@ -209,6 +210,7 @@ export function Stage({
   demo,
   pause,
   audio,
+  buffering,
   seek,
   mirror,
   drill,
@@ -241,6 +243,8 @@ export function Stage({
   const wrap = next < 0 && drill ? drill.end - drill.start : 0
   const progress = drill ? (time - drill.start) / (drill.end - drill.start) : time / track.duration
   const beats = (judge.cues[0].time - time) / period
+  const loading = !drill && (buffering || !audio.readyState)
+  const message = time > 0 ? '音乐缓冲中…' : '正在加载音乐…'
   const hit = judge.hits.at(-1)
   const focus = hit && time - judge.cues[hit.index].time < 1.4
   const remaining = target ? clamp((target.time + wrap - time) / (period * 2)) : 0
@@ -251,7 +255,9 @@ export function Stage({
       <Dancer {...{ track, judge, audio }} />
       <div className="hud">
         <div className="song-title">
-          <b>{drill ? drill.cue.name : track.title}</b>
+          <b role={loading ? 'status' : undefined}>
+            {loading ? message : drill ? drill.cue.name : track.title}
+          </b>
           <small>
             {drill
               ? drill.checking
@@ -397,12 +403,12 @@ export function Stage({
           </div>
         )}
       </div>
-      {!drill && beats > 0 && (
+      {!drill && !loading && beats > 0 && (
         <div className="count" key={Math.ceil(beats)}>
-          {!audio.readyState ? '正在加载音乐…' : beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
+          {beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
         </div>
       )}
-      {beats <= 0 && !practice && !demo && !partner && hint && (
+      {!loading && beats <= 0 && !practice && !demo && !partner && hint && (
         <div className="warning">{hint}</div>
       )}
       <div className="beatline">

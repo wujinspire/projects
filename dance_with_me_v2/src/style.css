@@ -907,6 +907,9 @@ dialog p {
   font-size: clamp(20px, 2.1vw, 36px);
   letter-spacing: -0.04em;
 }
+.song-title [role='status'] {
+  color: var(--lime);
+}
 .song-title small {
   font-size: clamp(13px, 1vw, 18px);
   margin-top: 6px;
