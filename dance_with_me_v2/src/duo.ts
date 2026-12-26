@@ -11,17 +11,52 @@ import {
 } from './score'
 import type { Mark, PlayerMode, Players, Scoring } from './score'
 
-export function canJoin([a, b]: Players) {
-  if (!a.body || !b.body || (b.x ?? 0) - (a.x ?? 1) < 0.18) return false
-  const heights = [a.body, b.body].map(
-    (body) => body.leftLeg[0].y + body.rightLeg[0].y - body.leftArm[0].y - body.rightArm[0].y,
-  )
+function twoBodies([a, b]: Players) {
+  if (!a.body || !b.body || a.x === undefined || b.x === undefined) return false
+  return a.x < 0.5 && b.x >= 0.5 && b.x - a.x >= 0.18
+}
+
+export function canJoin(players: Players) {
+  if (!twoBodies(players)) return false
+  const heights = players.map(({ body }) => {
+    const { leftLeg, rightLeg, leftArm, rightArm } = body!
+    return leftLeg[0].y + rightLeg[0].y - leftArm[0].y - rightArm[0].y
+  })
   if (Math.min(...heights) < Math.max(...heights) * 0.45) return false
-  return [a, b].every(({ body, face }) => {
-    if (!body) return false
-    const { leftArm, rightArm } = body
+  return players.every(({ body, face }) => {
+    const { leftArm, rightArm } = body!
     return face || (visible(leftArm) && visible(rightArm) && leftArm[0].x < rightArm[0].x)
   })
+}
+
+const maxGap = 450
+
+export class AutoDuo {
+  private since = 0
+  private last = -Infinity
+  private samples = 0
+  private confirmed = false
+
+  observe(players: Players, now: number) {
+    if (now - this.last > maxGap) {
+      this.samples = 0
+      this.confirmed = false
+    }
+    const present = this.confirmed ? twoBodies(players) : canJoin(players)
+    if (!present) {
+      this.samples = 0
+      return this.confirmed
+    }
+    if (!this.samples) this.since = now
+    this.last = now
+    this.samples++
+    if (this.samples >= 5 && now - this.since >= 800) this.confirmed = true
+    return this.confirmed
+  }
+
+  canStart(players: Players, now: number) {
+    return this.confirmed && now - this.last <= maxGap && twoBodies(players)
+  }
 }
 
 export function cameraHint(players: Players, mode: PlayerMode) {

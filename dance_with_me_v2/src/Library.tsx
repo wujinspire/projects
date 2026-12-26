@@ -20,8 +20,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import type { Track } from './dance'
 import { artwork, best, clock, levels, music, personalBest, playMusic, songs } from './catalog'
+import type { Track } from './dance'
+import { Diagnostics } from './Diagnostics'
 import { Session } from './Session'
 
 const pageSize = 10
@@ -361,7 +362,8 @@ export function Library() {
           10%。默认宽松，动作方向大致正确、跟上节拍就能得分。严格模式更看重角度和时间。出框的部位不计分。
         </p>
         <p>
-          支持一人或两人。双人共用一个镜头，镜像左侧是 P1，右侧是 P2。分开站，尽量避免交叉遮挡。
+          默认自动判断开场人数。一人跳可选「单人」，两人跳可选「双人」锁定人数。
+          双人共用一个镜头，镜像左侧是 P1，右侧是 P2。分开站，尽量避免交叉遮挡。
           各自计分和复盘，双人成绩不写入单人纪录。
         </p>
         <p>
@@ -377,9 +379,12 @@ export function Library() {
           去选歌
           <ArrowDown />
         </button>
-        <a className="credits" href="/vision/credits.txt" target="_blank" rel="noreferrer">
-          软件与字体许可
-        </a>
+        <div className="setup-actions">
+          <Diagnostics />
+          <a className="credits" href="/vision/credits.txt" target="_blank" rel="noreferrer">
+            软件与字体许可
+          </a>
+        </div>
       </dialog>
     </main>
   )

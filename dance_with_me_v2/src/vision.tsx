@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { camera } from './camera'
 import type { Capture } from './camera'
 import { levels, songs } from './catalog'
+import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { cameraHint, startPrompt } from './duo'
 import { connect } from './pair'
 import type { Command } from './pair'
@@ -62,6 +63,8 @@ export function useCamera(active: boolean, receive?: Capture, mode: PlayerMode =
       (message, error = false) => {
         setStatus(message)
         setRetryable(error)
+        if (error) logEvent(message)
+        if (!message && scoring) logEvent('摄像头 · 动作识别就绪')
       },
       scoring ? (...args) => fn.current.receive?.(...args) : undefined,
       device,
@@ -230,11 +233,13 @@ export function Code({ room }: { room: string }) {
 
 export function PlaySettings({
   mode,
+  detected,
   scoring,
   onMode,
   onScoring,
 }: {
   mode: PlayerMode
+  detected?: number
   scoring: Scoring
   onMode: (mode: PlayerMode) => void
   onScoring: (scoring: Scoring) => void
@@ -243,8 +248,14 @@ export function PlaySettings({
     <div className="play-settings">
       <div role="group" aria-label="跟跳人数">
         {(['auto', 'solo', 'duo'] as const).map((option, i) => (
-          <button key={option} aria-pressed={mode === option} onClick={() => onMode(option)}>
+          <button
+            key={option}
+            aria-label={option === 'auto' ? '自动' : undefined}
+            aria-pressed={mode === option}
+            onClick={() => onMode(option)}
+          >
             {['自动', '单人', '双人'][i]}
+            {mode === 'auto' && option === mode && detected && ' · ' + detected + '人'}
           </button>
         ))}
       </div>
@@ -308,10 +319,12 @@ export function Phone({ room }: { room: string }) {
   const [connection, setConnection] = useState('正在连接大屏…')
   const [players, setPlayers] = useState<Players>(nobody)
   const [mode, setMode] = useState<PlayerMode>('auto')
+  const [autoDuo, setAutoDuo] = useState(false)
   const [scoring, setScoring] = useState<Scoring>('relaxed')
   const [points, setPoints] = useState([0, 0])
   const [{ action, song, score, second, next }, setCommand] = useState<Command>({ action: 'setup' })
-  const duo = mode === 'duo' && !checking
+  const duo = (mode === 'duo' || (mode === 'auto' && autoDuo)) && !checking
+  const displayMode = checking ? 'solo' : duo ? 'duo' : mode
   const ready = action === 'ready' || action === 'resume-ready'
   const playing = action === 'playing'
   const moving = playing || checking
@@ -324,13 +337,16 @@ export function Phone({ room }: { room: string }) {
       link.current?.send({ frame: pair[0], partner: pair[1], latency })
       setPlayers(pair)
     },
-    checking ? 'solo' : mode,
+    displayMode,
   )
   useEffect(() => {
     const peer = connect(room, 'answer', setConnection, undefined, (message) => {
       if (message.mode) setMode(message.mode)
       if (message.scoring) setScoring(message.scoring)
-      if (message.action === 'settings') return
+      if (message.action === 'settings') {
+        setAutoDuo(!!message.autoDuo)
+        return
+      }
       if (message.action === 'scores' || message.action === 'playing') {
         setPoints([message.score ?? 0, message.second ?? 0])
         if (message.action === 'scores') return
@@ -348,6 +364,7 @@ export function Phone({ room }: { room: string }) {
         setChecking(false)
         return
       }
+      logRound(message)
       setCommand(message)
       if (message.action === 'done') setPlayers(nobody)
     })
@@ -506,6 +523,7 @@ export function Phone({ room }: { room: string }) {
               {action === 'ready' && (
                 <PlaySettings
                   mode={mode}
+                  detected={cam.status || !solo(players).body ? undefined : duo ? 2 : 1}
                   scoring={scoring}
                   onMode={(mode) => link.current?.send({ action: 'settings', mode })}
                   onScoring={(scoring) => link.current?.send({ action: 'settings', scoring })}
@@ -522,9 +540,9 @@ export function Phone({ room }: { room: string }) {
                 ))}
               <p className="feedback" role="status">
                 {cam.status ||
-                  cameraHint(players, checking ? 'solo' : mode) ||
+                  cameraHint(players, displayMode) ||
                   (ready || action === 'setup'
-                    ? startPrompt(players, mode, scoring)
+                    ? startPrompt(players, displayMode, scoring)
                     : checking
                       ? '重点动作 · ' + drill
                       : playing
@@ -604,6 +622,7 @@ export function Phone({ room }: { room: string }) {
             </p>
           )}
           <div className="phone-footer">
+            {!moving && <Diagnostics />}
             {done && !connection && !drill && (
               <button className="text" onClick={() => link.current?.send({ action: 'practice' })}>
                 分段练习

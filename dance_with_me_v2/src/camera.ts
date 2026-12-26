@@ -28,17 +28,26 @@ export function camera(
       status(message, true)
     }, ms)
   }
+  function stopDetection() {
+    clearTimeout(timeout)
+    worker?.terminate()
+    worker = undefined
+    cancelAnimationFrame(raf)
+  }
   function stop() {
     stopped = true
-    clearTimeout(timeout)
+    stopDetection()
     stream?.getTracks().forEach((t) => t.stop())
     if (video.srcObject === stream) video.srcObject = null
-    worker?.terminate()
-    cancelAnimationFrame(raf)
   }
   function fail(message: string) {
     if (stopped) return
     stop()
+    status(message, true)
+  }
+  function detectionFailed(message: string) {
+    if (stopped) return
+    stopDetection()
     status(message, true)
   }
   function tick() {
@@ -50,8 +59,8 @@ export function camera(
     const time = performance.now()
     createImageBitmap(video).then(
       (image) => {
-        if (stopped) image.close()
-        else worker!.postMessage({ image, time, mode: mode?.() }, [image])
+        if (!worker) image.close()
+        else worker.postMessage({ image, time, mode: mode?.() }, [image])
       },
       () => fail('无法读取摄像头，请重新连接'),
     )
@@ -70,9 +79,9 @@ export function camera(
     status('正在加载动作识别…')
     watch(20_000, '动作识别加载较慢，可继续等待或重试')
     worker = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
-    worker.onerror = () => fail('视觉模型出错，请用新版浏览器重试')
+    worker.onerror = () => detectionFailed('识别引擎启动失败，请重试或更新浏览器')
     worker.onmessage = ({ data }) => {
-      if (data === 'error') return fail('模型加载失败，请检查网络后重试')
+      if (data.error) return detectionFailed(data.error)
       if (data === 'ready') {
         status('正在识别动作…')
         watch(6000)

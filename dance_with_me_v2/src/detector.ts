@@ -7,9 +7,15 @@ import type { Frame, PlayerMode, Players } from './score'
 
 type Input = ImageBitmap | OffscreenCanvas
 
+export class ModelDownloadError extends Error {}
+
 async function load(path: string) {
-  const response = await fetch(path)
-  if (!response.ok) throw new Error('Failed to load ' + path)
+  const response = await fetch(path).catch(() => null)
+  if (!response?.ok) {
+    const name = path.endsWith('.task') ? '动作模型' : '识别引擎'
+    const reason = response ? 'HTTP ' + response.status : '请检查网络'
+    throw new ModelDownloadError(name + '下载失败（' + reason + '），请重试')
+  }
   return response
 }
 

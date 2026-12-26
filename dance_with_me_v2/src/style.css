@@ -523,9 +523,24 @@ dialog {
   text-align: left;
 }
 .credits {
-  margin-left: 14px;
   color: var(--muted);
   font-size: 13px;
+}
+.diagnostics {
+  width: min(600px, 95vw);
+}
+.diagnostics textarea {
+  display: block;
+  width: 100%;
+  height: clamp(120px, 38dvh, 400px);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  line-height: 1.5;
+  background: #0e0b21;
+  color: #eae7f8;
+  resize: vertical;
 }
 .sheet .kicker {
   justify-content: center;
@@ -702,7 +717,8 @@ dialog p {
 .phone-footer {
   display: flex;
   justify-content: center;
-  gap: 1.2em;
+  flex-wrap: wrap;
+  gap: 0 1em;
 }
 .phone-footer .text:not(:last-child) {
   color: var(--mint);
@@ -1190,6 +1206,14 @@ dialog p {
 }
 .after-song .text {
   font-size: 14px;
+}
+@media (max-width: 455px) {
+  .after-song:has(.diagnostics-open) {
+    gap: 6px;
+  }
+  .after-song:has(.diagnostics-open) .next-title {
+    display: none;
+  }
 }
 .review-open {
   color: var(--lime);

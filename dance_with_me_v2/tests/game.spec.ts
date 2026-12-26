@@ -585,6 +585,33 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   await expect(page.locator('.breakdown').getByText('未识别')).toHaveCount(0)
 })
 
+test('A failed pose download keeps the mirror live and retry restores recognition', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  const path = '**/vision/pose-full.task'
+  await page.route(path, (route) => route.fulfill({ status: 503, body: '' }))
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByRole('status')).toContainText('动作模型下载失败（HTTP 503）', modelLoad)
+  const mirror = page.getByLabel('镜像预览')
+  await expect(mirror).toBeVisible()
+  const track = await mirror.evaluateHandle(
+    (v: HTMLVideoElement) => (v.srcObject as MediaStream).getVideoTracks()[0],
+  )
+  expect(await track.evaluate((t) => t.readyState)).toBe('live')
+  await button(page, '诊断记录').click()
+  await expect(page.getByLabel('本机记录')).toHaveValue(/动作模型下载失败（HTTP 503）/)
+  await button(page, '关闭记录').click()
+  await page.unroute(path)
+  await button(page, '重新连接').click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  expect(await track.evaluate((t) => t.readyState)).toBe('ended')
+  await button(page, '开始跟跳').click()
+  await expectScore(page)
+})
+
 test('Scoring starts even if face detection cannot load', async ({ page, context }) => {
   await context.grantPermissions(['camera'])
   await page.route('**/vision/face.tflite', (route) => route.abort())

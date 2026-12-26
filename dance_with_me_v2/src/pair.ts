@@ -9,6 +9,9 @@ export type Command = {
   score?: number
   second?: number
   mode?: PlayerMode
+  selection?: PlayerMode
+  visible?: number
+  autoDuo?: boolean
   scoring?: Scoring
   next?: number
   move?: string

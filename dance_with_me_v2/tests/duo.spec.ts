@@ -101,7 +101,7 @@ test('Portrait camera recognizes tilted dancers and respects a manual player cho
   await pairCamera(page, true)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
-  await expect(button(page, '双人')).toHaveAttribute('aria-pressed', 'true', ready)
+  await expect(button(page, '自动')).toHaveText('自动 · 2人', ready)
   await expect(page.getByText('已入镜', { exact: true })).toHaveCount(2)
   await expect(page.getByText(/已检测到人脸|人脸正面入镜/)).toHaveCount(2)
   await button(page, '单人').click()
@@ -130,7 +130,52 @@ test('Two faces alone give specific setup help and no dance points', async ({ pa
   await expect(page.locator('.pair-results .final-score')).toHaveText(['0', '0'])
 })
 
-test('Duo auto-detects two faces and keeps points, misses and reviews separate', async ({
+test('Automatic mode drops a departed second player and records only one score', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await pairCamera(page)
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(button(page, '自动')).toHaveText('自动 · 2人', ready)
+  await expect(button(page, '双人')).toHaveAttribute('aria-pressed', 'false')
+  await page.evaluate(() => (document.body.dataset.missing = '2'))
+  await expect(button(page, '自动')).toHaveText('自动 · 1人')
+  await button(page, '开始跟跳').click()
+  await expect(page.locator('.total')).toHaveCount(1)
+  await expect(page.locator('.total')).not.toHaveText('00000')
+  await page.locator('audio').evaluate((a: HTMLAudioElement) => {
+    a.currentTime = a.duration - 0.6
+  })
+  await expect(page.locator('.final-score')).toHaveCount(1)
+  await button(page, '诊断记录').click()
+  const log = page.getByLabel('本机记录')
+  await expect(log).toHaveValue(/确认双人/)
+  await expect(log).toHaveValue(/回到单人/)
+  await expect(log).toHaveValue(/Sunset Rush 开场 · 自动 → 单人 · 检出 1 人 · 宽松/)
+  await expect(log).toHaveValue(/Sunset Rush 结算 · [1-9]\d* 分/)
+  const latest = await log.inputValue()
+  await page.reload()
+  await button(page, '玩法说明').click()
+  await button(page, '诊断记录').click()
+  await expect(log).toHaveValue(latest)
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (value) => {
+      document.body.dataset.copied = value
+    }
+  })
+  await button(page, '复制记录').click()
+  await expect(page.getByText('已复制')).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', latest.replaceAll('\n\n', '\n'))
+  await button(page, '清空记录').click()
+  await expect(log).toHaveValue('')
+  await button(page, '关闭记录').click()
+  await expect(button(page, '去选歌')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('dance-diagnostics'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('best-relaxed-1'))).toBeTruthy()
+})
+
+test('Manual duo keeps points, misses and reviews separate even after one dancer leaves', async ({
   page,
 }) => {
   test.setTimeout(90_000)
@@ -140,7 +185,8 @@ test('Duo auto-detects two faces and keeps points, misses and reviews separate',
   await expect(button(page, '自动')).toHaveAttribute('aria-pressed', 'true')
   await expect(button(page, '宽松')).toHaveAttribute('aria-pressed', 'true')
   await button(page, /本机摄像头/).click()
-  await expect(button(page, '双人')).toHaveAttribute('aria-pressed', 'true', ready)
+  await expect(button(page, '自动')).toHaveText('自动 · 2人', ready)
+  await button(page, '双人').click()
   await expect(page.getByText('已入镜', { exact: true })).toHaveCount(2)
   await expect(page.getByText(/已检测到人脸|人脸正面入镜/)).toHaveCount(2)
   await page.evaluate(() => (document.body.dataset.missing = '2'))
@@ -161,6 +207,9 @@ test('Duo auto-detects two faces and keeps points, misses and reviews separate',
   await expect(scores(page).first()).toHaveText(left)
   await finish(page)
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
+  await button(page, '诊断记录').click()
+  await expect(page.getByLabel('本机记录')).toHaveValue(/手选双人 → 双人 · 检出 1 人/)
+  await button(page, '关闭记录').click()
   for (const i of [1, 2]) {
     await button(page, '查看 P' + i + ' 成绩').click()
     await button(page, '动作复盘').click()
@@ -183,7 +232,7 @@ test('Duo auto-detects two faces and keeps points, misses and reviews separate',
   ).toEqual([])
 })
 
-test('Paired phone selects duo and strict scoring, then receives both scores', async ({
+test('Paired phone scores two dancers, then auto-detects a solo dancer on the next song', async ({
   page,
   browser,
 }) => {
@@ -200,7 +249,7 @@ test('Paired phone selects duo and strict scoring, then receives both scores', a
   await phone.goto((await qr.getAttribute('href'))!)
   await pairCamera(phone)
   await button(phone, '开启摄像头').click()
-  await expect(button(phone, '双人')).toHaveAttribute('aria-pressed', 'true', ready)
+  await expect(button(phone, '自动')).toHaveText('自动 · 2人', ready)
   await button(phone, '严格').click()
   await expect(button(page, '严格')).toHaveAttribute('aria-pressed', 'true')
   await button(phone, '开启大屏预览').click()
@@ -221,10 +270,31 @@ test('Paired phone selects duo and strict scoring, then receives both scores', a
   await expect(button(phone, '再跳一次')).toBeVisible()
   expect(await scoresOnPhone(phone)).toEqual(results.map(Number))
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
+  await button(phone, '诊断记录').click()
+  await expect(phone.getByLabel('本机记录')).toHaveValue(/自动 → 双人 · 检出 2 人 · 严格/)
+  await expect(phone.getByLabel('本机记录')).toHaveValue(/P1 \d+ · P2 \d+/)
+  await button(phone, '关闭记录').click()
+  await phone.evaluate(() => (document.body.dataset.missing = '2'))
   await button(phone, '下一首').click()
   await expect(page.getByRole('heading', { name: songs[1].title })).toBeVisible()
   await expect(button(phone, '开始跟跳')).toBeEnabled(ready)
-  await expect(button(phone, '双人')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button(phone, '自动')).toHaveText('自动 · 1人')
+  await expect(button(page, '自动')).toHaveText('自动 · 1人')
+  await button(phone, '开始跟跳').click()
+  await expect(page.locator('.total')).toHaveCount(1)
+  await expect(page.locator('.total')).not.toHaveText('00000')
+  await expect(phone.locator('.pair-totals')).toHaveCount(0)
+  await button(phone, '暂停').click()
+  await phone.evaluate(() => {
+    delete document.body.dataset.missing
+  })
+  await button(page, '重来').click()
+  await expect(button(phone, '自动')).toHaveText('自动 · 2人', ready)
+  await button(phone, '单人').click()
+  await expect(button(page, '单人')).toHaveAttribute('aria-pressed', 'true')
+  await button(phone, '开始跟跳').click()
+  await expect(page.locator('.total')).toHaveCount(1)
+  await expect(phone.locator('.pair-totals')).toHaveCount(0)
   await phone.close()
 })
 

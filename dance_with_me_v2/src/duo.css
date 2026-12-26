@@ -266,7 +266,7 @@
     height: calc(75% - max(calc(var(--mirror-top) + var(--mirror-height) + 1%), 164px));
   }
 }
-@media (max-width: 375px) {
+@media (max-width: 375px), (max-width: 560px) and (orientation: landscape) {
   .play-settings {
     font-size: 13px;
     gap: 5px;

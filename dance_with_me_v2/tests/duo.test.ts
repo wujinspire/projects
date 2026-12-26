@@ -4,6 +4,7 @@ import test from 'node:test'
 import { chart, target } from '../src/dance'
 import type { Body, Cue } from '../src/dance'
 import {
+  AutoDuo,
   cameraHint,
   candidate,
   canJoin,
@@ -147,6 +148,41 @@ test('Automatic mode checks the second body before joining, manual mode gives po
   assert.match(cameraHint([person(0.45), person(0.55)], 'duo'), /分开/)
   assert.equal(cameraHint([left, empty], 'auto'), '')
   assert.equal(cameraHint([empty, left], 'solo'), '')
+})
+
+test('A brief or same-side second detection cannot lock a solo dancer into a duo', () => {
+  const auto = new AutoDuo()
+  const a = person(0.2)
+  const pair: Players = [a, person(0.75)]
+  for (let t = 0; t < 1000; t += 100) {
+    assert.equal(auto.observe([a, person(0.45)], t), false)
+  }
+  for (let t = 1000; t < 1800; t += 100) assert.equal(auto.observe(pair, t), false)
+  assert.equal(auto.observe([a, empty], 1800), false)
+  for (let t = 2000; t < 2800; t += 200) assert.equal(auto.observe(pair, t), false)
+  assert.equal(auto.observe(pair, 2800), true)
+  assert.equal(auto.observe([a, empty], 3000), true)
+  assert.equal(auto.canStart([a, empty], 3000), false)
+  assert.equal(auto.observe([a, empty], 3300), false)
+  assert.equal(auto.observe(pair, 3400), false)
+})
+
+test('Automatic duo confirmation needs enough consecutive frames and tolerates one brief loss', () => {
+  const auto = new AutoDuo()
+  const pair: Players = [person(0.2), person(0.75)]
+  for (const t of [0, 400, 800, 1200]) assert.equal(auto.observe(pair, t), false)
+  assert.equal(auto.canStart(pair, 1200), false)
+  assert.equal(auto.observe(pair, 1350), true)
+  assert.equal(auto.canStart(pair, 1350), true)
+  const turned = target('raise')
+  turned.leftArm[2].v = 0
+  const both: Players = [pair[0], person(0.75, turned)]
+  assert.equal(canJoin(both), false)
+  assert.equal(auto.observe(nobody, 1420), true)
+  for (const t of [1490, 1690, 1890]) assert.equal(auto.observe(both, t), true)
+  assert.equal(auto.canStart(both, 1890), true)
+  assert.equal(auto.canStart(pair, 2399), false)
+  assert.equal(auto.observe(pair, 2400), false)
 })
 
 test('Relaxed hands-free start tolerates cropped feet but still needs both hands', () => {

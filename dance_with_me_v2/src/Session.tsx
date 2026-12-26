@@ -14,14 +14,15 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { chart, danceAt, target } from './dance'
-import type { Track } from './dance'
 import { best, bestKey, clock, music, playMusic, songs, stage } from './catalog'
 import { demoPair } from './coach'
-import { cameraHint, canJoin, Partners, startPrompt } from './duo'
+import { chart, danceAt, target } from './dance'
+import type { Track } from './dance'
+import { Diagnostics, logEvent, logRound } from './Diagnostics'
+import { AutoDuo, cameraHint, Partners, startPrompt } from './duo'
+import { Review } from './Review'
 import { captureTime, handsUp, Judge, nobody, scoringNames, solo } from './score'
 import type { PlayerMode, Players, Scoring } from './score'
-import { Review } from './Review'
 import { IconPose, Parts, Stage } from './Stage'
 import {
   CameraPicker,
@@ -62,7 +63,8 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const [scoring, setScoring] = useState<Scoring>('relaxed')
   const [selected, setSelected] = useState(0)
   const partners = useRef(new Partners())
-  const joinedAt = useRef(0)
+  const attendance = useRef(new AutoDuo())
+  const [autoDuo, setAutoDuo] = useState(false)
   const [showSelf, setShowSelf] = useState(true)
   const [phoneHint, setPhoneHint] = useState('')
   const [displayDelay, setDisplayDelay] = useState(0)
@@ -87,7 +89,8 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const recovering = state === 'setup' && time > 0
   const configuring = state === 'setup' && !recovering
   const scanMode = configuring ? playerMode : partner ? 'duo' : 'solo'
-  const duo = scanMode === 'duo'
+  const duo = scanMode === 'duo' || (scanMode === 'auto' && autoDuo)
+  const displayMode = duo ? 'duo' : scanMode
   const frame = duo ? players[0] : solo(players)
   const result = selected && partner ? partner : judge
   const saved = partner ? 'P1 ' + judge.score + ' · P2 ' + partner.score : judge.score + ' 分'
@@ -97,16 +100,26 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     const now = performance.now()
     if (state === 'result' || (state === 'playing' && latency >= 500)) return
     if (phoneHint) setPhoneHint('')
-    const twoVisible = scanMode === 'auto' && pair.every((p) => p.body)
-    if (twoVisible && canJoin(pair)) {
-      if (!joinedAt.current || now - last.current > 400) joinedAt.current = now
-      if (now - joinedAt.current >= 250) setPlayerMode('duo')
-    } else joinedAt.current = 0
+    const confirming = scanMode === 'auto' && !duo && pair.every((p) => p.body)
+    if (scanMode === 'auto') {
+      const confirmed = attendance.current.observe(pair, now)
+      if (confirmed !== autoDuo) {
+        setAutoDuo(confirmed)
+        logEvent(
+          confirmed ? '自动 · 左右两人持续入镜，确认双人' : '自动 · 未持续检出两人，回到单人',
+        )
+      }
+    }
     const dancers = duo ? pair : [solo(pair)]
     const relaxedPair = duo && scoring === 'relaxed'
     const raised = dancers.map((p) => handsUp(p.body, scoring === 'relaxed'))
     const partial = relaxedPair && dancers.every((p, i) => !p.body || raised[i])
-    if (state === 'setup' && !twoVisible && raised.every(Boolean)) {
+    if (
+      state === 'setup' &&
+      !confirming &&
+      raised.every(Boolean) &&
+      !document.querySelector('dialog[open]')
+    ) {
       if (!raisedAt.current || now - lastRaised.current > (relaxedPair ? 450 : 350))
         raisedAt.current = now
       lastRaised.current = now
@@ -115,7 +128,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       if (held >= 1000) {
         raisedAt.current = 0
         setHolding(0)
-        start(mode, recovering)
+        start(mode, recovering, pair)
       }
     } else if (raisedAt.current && (!duo || now - lastRaised.current > (partial ? 450 : 180))) {
       raisedAt.current = 0
@@ -137,10 +150,10 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
   }
   const local = mode === 'local' || (practice && showSelf)
-  const cam = useCamera(local && state !== 'result', practice ? undefined : capture, scanMode)
+  const cam = useCamera(local && state !== 'result', practice ? undefined : capture, displayMode)
   const phone = usePair(remote, capture, ({ action, song, mode: choice, scoring: rule }) => {
     if (action === 'settings' && configuring) {
-      if (choice === 'auto' || choice === 'solo' || choice === 'duo') setPlayerMode(choice)
+      if (choice === 'auto' || choice === 'solo' || choice === 'duo') chooseMode(choice)
       if (rule === 'relaxed' || rule === 'strict') setScoring(rule)
     }
     if (action === 'preview-on') setShowSelf(true)
@@ -172,18 +185,23 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const mirror = localPreview || phonePreview || demoPreview
   const inset = mirror && state === 'playing'
   const canToggle = mode === 'local' || practice || shared || duoDemo
-  const hint = holding ? '' : cameraHint(players, scanMode)
+  const hint = holding ? '' : cameraHint(players, displayMode)
+
+  useEffect(() => {
+    attendance.current = new AutoDuo()
+    setAutoDuo(false)
+  }, [mode, scanMode, configuring, status, phoneHint])
 
   useEffect(() => {
     raisedAt.current = 0
     setHolding(0)
-  }, [mode, scanMode, scoring, state])
+  }, [mode, scanMode, duo, scoring, state])
 
   useEffect(() => {
     if (remote && !phone.status) {
-      phone.peer.current?.send({ action: 'settings', mode: scanMode, scoring })
+      phone.peer.current?.send({ action: 'settings', mode: scanMode, autoDuo, scoring })
     }
-  }, [remote, phone.status, phone.peer, scanMode, scoring])
+  }, [remote, phone.status, phone.peer, scanMode, autoDuo, scoring])
 
   useEffect(() => {
     if (!remote || state !== 'setup' || !ready) return
@@ -193,6 +211,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   function toggleMirror() {
     if (remote) phone.peer.current?.send({ action: showSelf ? 'mirror-hide' : 'mirror-show' })
     setShowSelf(!showSelf)
+  }
+
+  function chooseMode(choice: PlayerMode) {
+    setPlayerMode(choice)
+    logEvent('人数设置 · ' + { auto: '自动', solo: '单人', duo: '双人' }[choice])
   }
 
   function prepare(song: Track) {
@@ -212,23 +235,24 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
   }
 
-  function start(next: Mode, resume = false) {
+  function start(next: Mode, resume = false, seen = players) {
     const player = audio.current!
     player.volume = track.volume
-    last.current = performance.now()
+    const now = performance.now()
+    const two = resume
+      ? !!partner
+      : next !== 'practice' &&
+        (scanMode === 'duo' || (scanMode === 'auto' && attendance.current.canStart(seen, now)))
     if (!resume) {
       player.currentTime = 0
-      const two = next !== 'practice' && (duo || (scanMode === 'auto' && canJoin(players)))
       partners.current = new Partners()
-      if (two) {
-        setPlayerMode('duo')
-        partners.current.place(players, last.current)
-      }
+      if (two) partners.current.place(seen, now)
       reset([new Judge(cues, scoring), two ? new Judge(cues, scoring) : undefined])
       setSelected(0)
       setTime(0)
       setRecord(false)
     }
+    last.current = now
     lastSample.current = player.currentTime
     setError('')
     if (next === 'practice' && (mode !== 'practice' || state === 'result')) {
@@ -236,11 +260,17 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     }
     change(next)
     setState('playing')
-    phone.peer.current?.send({
+    const command = {
       action: 'playing',
+      song: track.id,
+      selection: resume ? undefined : playerMode,
+      visible: seen.filter((p) => p.body).length,
+      scoring,
       score: resume ? judge.score : 0,
-      second: resume ? partner?.score : 0,
-    })
+      second: two ? (resume ? partner?.score : 0) : undefined,
+    }
+    phone.peer.current?.send(command)
+    if (next === 'local' || next === 'phone') logRound(command)
     play(!!error)
   }
 
@@ -302,13 +332,15 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
     if (practice) audio.current!.playbackRate = 1
     else judge.advance(Infinity)
     partner?.advance(Infinity)
-    phone.peer.current?.send({
+    const command = {
       action: 'done',
       score: judge.score,
       second: partner?.score,
       song: track.id,
       next: nextTrack?.id,
-    })
+    }
+    phone.peer.current?.send(command)
+    if (!practice && !demo) logRound(command)
     if (!demo && !practice && !partner && judge.score > best(track, scoring)) {
       localStorage.setItem(bestKey(track, scoring), String(judge.score))
       setRecord(true)
@@ -430,8 +462,9 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             {configuring && (
               <PlaySettings
                 mode={playerMode}
+                detected={ready && solo(players).body ? (duo ? 2 : 1) : undefined}
                 scoring={scoring}
-                onMode={setPlayerMode}
+                onMode={chooseMode}
                 onScoring={setScoring}
               />
             )}
@@ -490,7 +523,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                     hint ||
                     (holding
                       ? '保持举手 · ' + Math.floor(holding / 10) + '%'
-                      : startPrompt(players, scanMode, scoring))}
+                      : startPrompt(players, displayMode, scoring))}
                 </p>
                 {ready && (
                   <div className={hint ? 'tutorial' : 'tutorial with-gesture'}>
@@ -513,7 +546,13 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                     <IconPose cue={firstMove} active />
                     <span>
                       {recovering ? '下一拍' : '第一拍'} · {firstMove.name}
-                      <small>{hint ? '可先开始，入镜后自动计分' : '圆环收拢时摆到位'}</small>
+                      <small>
+                        {configuring && playerMode === 'duo' && players.some((p) => !p.body)
+                          ? '已锁定双人，一个人跳请选「单人」'
+                          : hint
+                            ? '可先开始，入镜后自动计分'
+                            : '圆环收拢时摆到位'}
+                      </small>
                     </span>
                   </div>
                 )}
@@ -545,6 +584,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                   <button className="text" onClick={() => start('practice')}>
                     先自由练习
                   </button>
+                  <Diagnostics />
                 </div>
               </>
             )}
@@ -587,7 +627,10 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                   <Play />
                   继续
                 </button>
-                <button className="secondary" onClick={() => start(mode)}>
+                <button
+                  className="secondary"
+                  onClick={() => (demo || practice ? start(mode) : prepare(track))}
+                >
                   <RotateCcw />
                   重来
                 </button>
@@ -598,6 +641,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
               <button className="text" onClick={exit}>
                 返回曲库
               </button>
+              {!practice && !demo && <Diagnostics />}
             </div>
           </section>
         )}
@@ -712,9 +756,13 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
             )}
             {nextTrack && (
               <button className="text" onClick={() => prepare(nextTrack)}>
-                下一首 · {nextTrack.title} <ChevronRight />
+                <span>
+                  下一首<span className="next-title"> · {nextTrack.title}</span>
+                </span>
+                <ChevronRight />
               </button>
             )}
+            {!practice && !demo && <Diagnostics />}
           </div>
         </section>
       )}

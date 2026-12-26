@@ -64,7 +64,7 @@ export async function scan(track: Track, duo = false) {
     return new Promise<Players>((resolve, reject) => {
       worker.onerror = (e) => reject(new Error(e.message))
       worker.onmessage = ({ data }) => {
-        if (data === 'error') reject(new Error('Vision model failed to load'))
+        if (data.error) reject(new Error(data.error))
         else resolve(data === 'ready' ? nobody : [data.frame, data.partner])
       }
     })
