@@ -249,7 +249,8 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
         function update() {
           if (stream.getVideoTracks()[0].readyState === 'ended') return
           const t = document.querySelector('audio')!.currentTime
-          const intro = document.querySelector('.player-signals') ? 'raise' : 'open'
+          const ready = document.body.dataset.bothReady ? 'raise' : 'p1'
+          const intro = document.querySelector('.player-signals') ? ready : 'open'
           draw(t, t > 0 ? undefined : intro)
           requestAnimationFrame(update)
         }
@@ -259,6 +260,10 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     }, songs[0])
     await button(page, '开始跳舞').click()
     await button(page, /本机摄像头/).click()
+    await expect(page.getByText('P2 也请举高双手')).toBeVisible(ready)
+    await page.waitForTimeout(1250)
+    await expect(page.locator('.pair-board')).toHaveCount(0)
+    await page.evaluate(() => (document.body.dataset.bothReady = 'yes'))
     await expect(page.locator('.pair-board')).toBeVisible(ready)
     await expect(page.locator('.pair-results')).toBeVisible({ timeout: 110_000 })
     const totals = (await page.locator('.pair-results .final-score').allTextContents()).map(Number)

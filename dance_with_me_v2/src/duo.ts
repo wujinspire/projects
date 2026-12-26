@@ -1,6 +1,15 @@
 import { clamp } from './dance'
-import { distinctJoints, empty, guidance, readBody, solo, visible, visibleTorso } from './score'
-import type { Mark, PlayerMode, Players } from './score'
+import {
+  distinctJoints,
+  empty,
+  guidance,
+  handsUp,
+  readBody,
+  solo,
+  visible,
+  visibleTorso,
+} from './score'
+import type { Mark, PlayerMode, Players, Scoring } from './score'
 
 export function canJoin([a, b]: Players) {
   if (!a.body || !b.body || (b.x ?? 0) - (a.x ?? 1) < 0.18) return false
@@ -23,6 +32,13 @@ export function cameraHint(players: Players, mode: PlayerMode) {
   if (mode === 'auto' && players.every((p) => p.face)) return '两人请退后，或点「双人」'
   const frame = solo(players)
   return guidance(frame.body, frame.face)
+}
+
+export function startPrompt(players: Players, mode: PlayerMode, scoring: Scoring) {
+  if (mode !== 'duo') return '双手举高 1 秒，自动开跳'
+  const [a, b] = players.map((p) => handsUp(p.body, scoring === 'relaxed'))
+  if (a !== b) return a ? 'P2 也请举高双手' : 'P1 也请举高双手'
+  return '一起举高双手 1 秒'
 }
 
 export function pairHint([a, b]: Players) {
@@ -75,7 +91,8 @@ export function distinct(poses: (Candidate | null)[]) {
 
 type Position = { x: number; speed: number; time: number; samples: number }
 const confirmFrames = 3
-const rememberMs = 1400
+const motionMs = 350
+export const rememberMs = 1400
 
 export class Partners {
   private last: [Position?, Position?] = []
@@ -95,8 +112,13 @@ export class Partners {
       result[0] = swapped ? b : a
       result[1] = swapped ? a : b
       if (Math.abs(a.x! - b.x!) < 0.16) {
-        const d1 = Math.abs(result[0].x! - left)
-        const d2 = Math.abs(result[1].x! - right)
+        const [d1, d2] = result.map((p, i) => {
+          const prev = old[i]
+          const error = Math.abs(p.x! - (i ? right : left))
+          return prev && now - prev.time < motionMs
+            ? Math.max(error, Math.abs(p.x! - prev.x))
+            : error
+        })
         if (Math.max(d1, d2) > 0.22) result[d1 > d2 ? 0 : 1] = empty
       }
     } else if (visible.length) {
@@ -115,7 +137,7 @@ export class Partners {
       }
       const dt = prev ? now - prev.time : 0
       const speed =
-        prev && dt > 0 && dt < 350
+        prev && dt > 0 && dt < motionMs
           ? 0.55 * prev.speed + 0.45 * clamp((x - prev.x) / dt, -0.0015, 0.0015)
           : 0
       const samples = prev && dt < rememberMs ? prev.samples + 1 : 1

@@ -19,6 +19,12 @@ export const weights = [30, 30, 15, 15, 10]
 export const empty: Frame = { body: null, face: false, facing: false }
 export const nobody: Players = [empty, empty]
 export const windowSec = 0.34
+// Keep boundary samples inclusive despite floating-point error in latency compensation.
+const windowLimit = windowSec + 1e-9
+
+export function pastWindow(time: number, cue: Cue) {
+  return time > cue.time + windowLimit
+}
 
 export function solo([left, right]: Players) {
   if (!left.body && (right.body || (!left.face && right.face))) return right
@@ -114,12 +120,17 @@ export function guidance(body: Body | null, face = false) {
   return ''
 }
 
-export function handsUp(body: Body | null, allowCropped = false): boolean {
+export function handsUp(body: Body | null, relaxed = false): boolean {
   if (!body || !visible(body.leftArm) || !visible(body.rightArm)) return false
-  if (!allowCropped && (!visible(body.leftLeg) || !visible(body.rightLeg))) return false
+  if (!relaxed && (!visible(body.leftLeg) || !visible(body.rightLeg))) return false
   const [hip, neck] = torso(body)
-  const threshold = neck.y - dist(hip, neck) * 0.42
-  return body.leftArm[2].y < threshold && body.rightArm[2].y < threshold
+  const height = dist(hip, neck)
+  const left = neck.y - body.leftArm[2].y
+  const right = neck.y - body.rightArm[2].y
+  return (
+    Math.max(left, right) > height * 0.42 &&
+    Math.min(left, right) > height * (relaxed ? 0.28 : 0.42)
+  )
 }
 
 function directions(limb: Limb) {
@@ -227,9 +238,8 @@ export class Judge {
     this.advance(adjusted)
     const index = this.hits.length
     const cue = this.cues[index]
-    if (!body || !cue) return
+    if (!body || !cue || adjusted < cue.time - windowLimit) return
     const delta = adjusted - cue.time
-    if (Math.abs(delta) > windowSec) return
     const relaxed = this.scoring === 'relaxed'
     const values = compare(body, cue.pose, this.scoring)
     const shape = values.reduce((total, v, i) => total + v * weights[i], 0)
@@ -272,7 +282,7 @@ export class Judge {
   advance(time: number) {
     while (this.hits.length < this.cues.length) {
       const index = this.hits.length
-      if (this.cues[index].time + windowSec >= time) return
+      if (!pastWindow(time, this.cues[index])) return
       const hit = this.best ?? {
         index,
         pose: null,

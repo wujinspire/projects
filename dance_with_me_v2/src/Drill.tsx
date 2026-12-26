@@ -5,7 +5,7 @@ import { playMusic, stage } from './catalog'
 import { drillRange } from './dance'
 import type { Cue, Track } from './dance'
 import type { Command } from './pair'
-import { captureTime, empty, Judge, solo, windowSec } from './score'
+import { captureTime, empty, Judge, pastWindow, solo } from './score'
 import type { Hit, Players } from './score'
 import { SpeedPicker, Stage } from './Stage'
 import { CameraView, PhoneMirror, useCamera } from './vision'
@@ -42,8 +42,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
   function check(players: Players, latency: number) {
     if (audio.paused || audio.seeking || audio.readyState < 3 || latency >= 500) return
     const t = captureTime(audio, latency + displayDelay)
-    if (!attempt.current && t < cue.time + windowSec)
-      attempt.current = new Judge([cue], judge.scoring)
+    if (!attempt.current && !pastWindow(t, cue)) attempt.current = new Judge([cue], judge.scoring)
     const current = attempt.current
     if (!current || current.hits.length) return
     current.sample(t, solo(players).body)

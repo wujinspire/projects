@@ -34,7 +34,7 @@ export function duet(track: Track) {
   canvas.width = 1200
   canvas.height = 720
   const c = canvas.getContext('2d')!
-  function draw(time: number, intro?: 'raise' | 'open', lag = 0, missing = 0) {
+  function draw(time: number, intro?: 'raise' | 'open' | 'p1', lag = 0, missing = 0) {
     c.fillStyle = '#d6d7eb'
     c.fillRect(0, 0, 1200, 720)
     c.fillStyle = '#a7a4c5'
@@ -44,7 +44,8 @@ export function duet(track: Track) {
       const t = time - (player === 2 ? lag : 0)
       const beat = ((t - track.offset - 0.055) * track.bpm) / 60
       const i = cues.findIndex((cue) => cue.beat > beat)
-      const pose = intro ? target(intro) : danceAt(cues, i < 0 ? cues.length : i, beat)
+      const step = intro === 'p1' ? (player === 1 ? 'raise' : 'open') : intro
+      const pose = step ? target(step) : danceAt(cues, i < 0 ? cues.length : i, beat)
       const scale = player === 1 ? 1 : 0.86
       c.save()
       c.translate(player === 1 ? 900 : 300, player === 1 ? 630 : 600)

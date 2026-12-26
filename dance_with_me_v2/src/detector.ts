@@ -1,6 +1,6 @@
 import { FaceDetector, FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
 
-import { candidate, distinct } from './duo'
+import { candidate, distinct, rememberMs } from './duo'
 import type { Candidate } from './duo'
 import { empty, visible } from './score'
 import type { Frame, PlayerMode, Players } from './score'
@@ -52,6 +52,7 @@ export async function detector() {
   const focus = center.getContext('2d')!
   let current: PlayerMode = 'auto'
   let nextScan = 0
+  let pairUntil = 0
   let narrow = false
   let lastFace = -500
   const faces = [empty, empty]
@@ -69,6 +70,7 @@ export async function detector() {
   function detectPair(image: Input, now: number) {
     const { width, height } = image
     const found = bodies(image, now)
+    if (found.length === 2) pairUntil = now + rememberMs
     if (current === 'solo' || found.length === 2 || now < nextScan) return found
     const extra = []
     for (const left of [true, false]) {
@@ -102,7 +104,9 @@ export async function detector() {
     }
     const pair = distinct([...found, ...extra])
     if (pair.length < 2) narrow = !narrow
-    nextScan = pair.length === 2 ? now : now + 260
+    else pairUntil = now + rememberMs
+    const recovering = current === 'duo' && found.length === 1 && now < pairUntil
+    nextScan = pair.length === 2 ? now : now + (recovering ? 135 : 260)
     return pair
   }
 

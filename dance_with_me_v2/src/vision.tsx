@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 import { camera } from './camera'
 import type { Capture } from './camera'
 import { levels, songs } from './catalog'
-import { cameraHint } from './duo'
+import { cameraHint, startPrompt } from './duo'
 import { connect } from './pair'
 import type { Command } from './pair'
 import { nobody, scoringNames, solo } from './score'
@@ -524,9 +524,7 @@ export function Phone({ room }: { room: string }) {
                 {cam.status ||
                   cameraHint(players, checking ? 'solo' : mode) ||
                   (ready || action === 'setup'
-                    ? duo
-                      ? '一起举高双手 1 秒'
-                      : '双手举高 1 秒，自动开跳'
+                    ? startPrompt(players, mode, scoring)
                     : checking
                       ? '重点动作 · ' + drill
                       : playing

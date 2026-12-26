@@ -153,6 +153,18 @@ test('Casting delay shifts sample timing without widening the timing window', ()
   )
 })
 
+test('Both grading modes include exactly 340 ms on either edge after compensation', () => {
+  for (const mode of ['relaxed', 'strict'] as const) {
+    for (const ms of [-341, -340, 340, 341]) {
+      const judge = new Judge(cues, mode)
+      for (const cue of cues) judge.sample(cue.time + (ms + 175) / 1000, cue.pose, 175)
+      judge.advance(Infinity)
+      const inside = Math.abs(ms) === 340
+      for (const hit of judge.hits) assert.equal(hit.score > 0, inside, mode + ' ' + ms)
+    }
+  }
+})
+
 test('Review shows the winning sample in the same orientation and scale as the goal', () => {
   const judge = new Judge(cues)
   for (const cue of cues) {

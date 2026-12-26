@@ -3,7 +3,15 @@ import test from 'node:test'
 
 import { chart, target } from '../src/dance'
 import type { Body, Cue } from '../src/dance'
-import { cameraHint, candidate, canJoin, distinct, pairHint, Partners } from '../src/duo'
+import {
+  cameraHint,
+  candidate,
+  canJoin,
+  distinct,
+  pairHint,
+  Partners,
+  startPrompt,
+} from '../src/duo'
 import { empty, handsUp, Judge, nobody, parts, solo } from '../src/score'
 import type { Frame, Players, Scoring } from '../src/score'
 import songs from '../src/tracks.json'
@@ -55,6 +63,21 @@ test('A duplicate next to a lone dancer cannot take over the other player’s sc
   assert.deepEqual(seats.place([person(0.63), right], 180), [empty, right])
   assert.deepEqual(join(seats, [left, person(0.35)], 2700), [left, empty])
   assert.deepEqual(join(seats, [left, right], 2920), [left, right])
+})
+
+test('A sudden duplicate cannot follow a moving player across to the other seat', () => {
+  for (const flip of [false, true]) {
+    const seats = new Partners()
+    const pair = (a: number, b: number): Players =>
+      flip ? [person(1 - b), person(1 - a)] : [person(a), person(b)]
+    join(seats, pair(0.319, 0.735), 100)
+    const moving = pair(0.404, 0.74)
+    assert.deepEqual(seats.place(moving, 183), moving)
+    const ghost = pair(0.636, 0.733)
+    assert.deepEqual(seats.place(ghost, 266), flip ? [ghost[0], empty] : [empty, ghost[1]])
+    const back = pair(0.317, 0.736)
+    assert.deepEqual(seats.place(back, 349), back)
+  }
 })
 
 test('A new player must persist for three frames, a confirmed player can miss frames', () => {
@@ -119,6 +142,28 @@ test('Relaxed hands-free start tolerates cropped feet but still needs both hands
   assert.equal(handsUp(pose, true), false)
   assert.equal(handsUp(target('Ldisco'), true), false)
   assert.equal(handsUp(target('open'), true), false)
+})
+
+test('An angled camera can see one raised hand lower than the other', () => {
+  for (const side of ['leftArm', 'rightArm'] as const) {
+    const pose = target('raise')
+    const level = pose[side][0].y
+    const height = pose.leftLeg[0].y - level
+    pose[side][2].y = level - height * 0.3
+    assert.equal(handsUp(pose, true), true)
+    assert.equal(handsUp(pose), false)
+    pose[side][2].y = level - height * 0.2
+    assert.equal(handsUp(pose, true), false)
+  }
+})
+
+test('The start prompt identifies which player still needs to raise both hands', () => {
+  const up = person(0.25, target('raise'))
+  const waiting = person(0.75)
+  assert.match(startPrompt([up, waiting], 'duo', 'relaxed'), /P2/)
+  assert.match(startPrompt([waiting, up], 'duo', 'relaxed'), /P1/)
+  assert.match(startPrompt([up, up], 'duo', 'relaxed'), /一起/)
+  assert.doesNotMatch(startPrompt([up, waiting], 'solo', 'relaxed'), /P1|P2/)
 })
 
 function project(pose: Body, x: number, scale: number) {

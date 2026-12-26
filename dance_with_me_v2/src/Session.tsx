@@ -18,7 +18,7 @@ import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
 import { best, bestKey, clock, music, playMusic, songs, stage } from './catalog'
 import { demoPair } from './coach'
-import { cameraHint, canJoin, Partners } from './duo'
+import { cameraHint, canJoin, Partners, startPrompt } from './duo'
 import { captureTime, handsUp, Judge, nobody, scoringNames, solo } from './score'
 import type { PlayerMode, Players, Scoring } from './score'
 import { Review } from './Review'
@@ -102,9 +102,12 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
       if (now - joinedAt.current >= 250) setPlayerMode('duo')
     } else joinedAt.current = 0
     const dancers = duo ? pair : [solo(pair)]
-    const raised = dancers.every((p) => handsUp(p.body, scoring === 'relaxed'))
-    if (state === 'setup' && !twoVisible && raised) {
-      if (!raisedAt.current || now - lastRaised.current > 350) raisedAt.current = now
+    const relaxedPair = duo && scoring === 'relaxed'
+    const raised = dancers.map((p) => handsUp(p.body, scoring === 'relaxed'))
+    const partial = relaxedPair && dancers.every((p, i) => !p.body || raised[i])
+    if (state === 'setup' && !twoVisible && raised.every(Boolean)) {
+      if (!raisedAt.current || now - lastRaised.current > (relaxedPair ? 450 : 350))
+        raisedAt.current = now
       lastRaised.current = now
       const held = now - raisedAt.current
       setHolding(held)
@@ -113,7 +116,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
         setHolding(0)
         start(mode, recovering)
       }
-    } else if (raisedAt.current && (!duo || now - lastRaised.current > 180)) {
+    } else if (raisedAt.current && (!duo || now - lastRaised.current > (partial ? 450 : 180))) {
       raisedAt.current = 0
       setHolding(0)
     }
@@ -169,6 +172,11 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
   const inset = mirror && state === 'playing'
   const canToggle = mode === 'local' || practice || shared || duoDemo
   const hint = holding ? '' : cameraHint(players, scanMode)
+
+  useEffect(() => {
+    raisedAt.current = 0
+    setHolding(0)
+  }, [mode, scanMode, scoring, state])
 
   useEffect(() => {
     if (remote && !phone.status) {
@@ -477,9 +485,7 @@ export function Session({ initial, track, nextTrack, select, exit }: Props) {
                     hint ||
                     (holding
                       ? '保持举手 · ' + Math.floor(holding / 10) + '%'
-                      : duo
-                        ? '一起举高双手 1 秒'
-                        : '双手举高 1 秒，自动开跳')}
+                      : startPrompt(players, scanMode, scoring))}
                 </p>
                 {ready && (
                   <div className={hint ? 'tutorial' : 'tutorial with-gesture'}>
