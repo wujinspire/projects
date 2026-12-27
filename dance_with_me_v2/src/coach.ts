@@ -1,5 +1,7 @@
 import type { Limb, Point, Pose } from './dance'
 import { mid } from './dance'
+import type { Glove, Shoe } from './rig'
+import { clamp } from './rig'
 import { visible, visibleTorso } from './score'
 
 type Pen = CanvasRenderingContext2D
@@ -53,7 +55,15 @@ function segment(c: Pen, from: Point, to: Point, length: number) {
   c.scale(1, Math.hypot(to.x - from.x, to.y - from.y) / length)
 }
 
-function pants(c: Pen, [hip, knee, foot]: Limb, side: number, [main, , , accent]: Palette) {
+function pants(
+  c: Pen,
+  [hip, knee, foot]: Limb,
+  side: number,
+  [main, , , accent]: Palette,
+  shoe?: Shoe,
+) {
+  ellipse(c, knee.x, knee.y, 30, 30, ink)
+  ellipse(c, knee.x, knee.y, 27, 27, '#393060')
   segment(c, hip, knee, 110)
   c.scale(side, 1)
   path(
@@ -85,8 +95,21 @@ function pants(c: Pen, [hip, knee, foot]: Limb, side: number, [main, , , accent]
   c.restore()
   c.save()
   c.translate(foot.x, foot.y)
-  c.scale(side, 1)
-  c.rotate(foot.y * 0.004)
+  const direction = Math.sin(shoe?.yaw ?? side)
+  const profile = Math.abs(direction)
+  const pitch = shoe?.pitch ?? 0
+  c.rotate(pitch * direction)
+  if (profile < 0.3) {
+    const back = shoe?.yaw !== undefined && Math.cos(shoe.yaw) < 0
+    c.translate(direction * 12, 0)
+    path(c, 'M-22 -13 Q0 -6 22 -13 L28 18 Q33 37 0 36 Q-33 37 -28 18Z', ivory, 4)
+    path(c, 'M-27 21Q0 27 27 21L27 29Q1 40 -27 30Z', back ? accent : ivory, 3)
+    path(c, 'M-18 -5Q0 1 18 -5L15 14Q0 10 -15 14Z', back ? main : '#aea8cb')
+    if (!back) path(c, 'M-10 2H10 M-10 7H10', 'transparent', 3)
+    c.restore()
+    return
+  }
+  c.scale(Math.sign(direction) * (0.58 + 0.42 * profile), 1)
   path(c, 'M-21 -13Q-5 -3 19 -11L29 6Q55 11 52 29L47 35 -24 35Q-32 30 -21 -13Z', ivory, 4)
   path(c, 'M-20 -7L-9 -4 -12 11 16 16 25 21 -24 21Z', '#a299c1')
   path(c, 'M-25 20Q12 25 51 20L51 30Q24 38 -26 32Z', ivory, 3)
@@ -100,12 +123,32 @@ function jacket(c: Pen, pose: Pose, [main, shade, light, accent]: Palette) {
   const neck = mid(pose.leftArm[0], pose.rightArm[0])
   const hip = mid(pose.leftLeg[0], pose.rightLeg[0])
   segment(c, neck, hip, 132)
+  const yaw = pose.details?.chest ?? 0
+  const front = Math.cos(yaw)
+  const side = Math.sin(yaw)
+  c.scale(0.67 + 0.33 * Math.abs(front), 1)
   path(c, 'M-46 72L46 69 56 147Q13 160 -53 146Z', '#2e254e', 4)
   path(c, 'M-52 110L50 114 49 133 -51 128Z', ink, 3)
   path(c, 'M-13 115L13 116 12 130 -15 129Z', '#a399bb')
   path(c, 'M-9 118L8 119 7 127 -10 126Z', ink)
   path(c, 'M-39 125L-23 125 -18 168 -30 187Z', ink, 3)
   path(c, 'M-35 146L-24 145 -22 153 -33 155Z', accent)
+  if (front < 0.28) {
+    path(c, 'M-48 -15Q-5 -37 48 -13L55 105Q13 123 -54 105Z', main, 4)
+    path(c, 'M-48 42L-17 80L-7 73L43 94L48 107Q-4 120 -54 104Z', shade)
+    path(c, 'M-54 86Q-5 105 54 87L56 104Q12 123 -54 105Z', shade, 3)
+    c.save()
+    c.translate(-side * 36, 0)
+    c.scale(0.24 + 0.76 * Math.max(0, -front), 1)
+    path(c, 'M-35 32L-6 26 3 41 18 27 35 34 24 75 -22 75Z', ink, 3)
+    path(c, 'M-7 38L18 37 4 49 15 50 -9 69 -2 55 -17 54Z', light)
+    path(c, 'M-47 -21 Q0 -42 48 -21Q43 19 0 31Q-46 13 -47 -21Z', shade, 4)
+    path(c, 'M-27 0Q7 19 34 -6Q19 17 -2 19Z', accent)
+    c.restore()
+    c.restore()
+    return
+  }
+  c.translate(side * 7, 0)
   path(c, 'M-47 -9Q0 -40 45 -13L41 104Q-1 121 -44 106Z', '#211f33', 4)
   path(c, 'M-28 56L28 78 -8 75 23 91 -30 86Z', '#403852')
   path(c, 'M-22 0Q-18 49 20 11', 'transparent', 3, '#ffcf41')
@@ -131,8 +174,10 @@ function sleeve(
   sign: number,
   [main, shade, light]: Palette,
   forearm: boolean,
+  glove?: Glove,
 ) {
   if (!forearm) {
+    ellipse(c, elbow.x, elbow.y, 24, 24, shade)
     segment(c, shoulder, elbow, 77)
     c.scale(sign, 1)
     path(c, 'M-20 -12Q-6 -33 15 -23Q33 -15 31 12L28 32 33 61Q28 99 -23 89L-29 42 -22 22Z', main, 4)
@@ -150,15 +195,41 @@ function sleeve(
   path(c, 'M3 -11L16 -13 25 -2 17 20 16 4Z', light)
   path(c, 'M-20 48L20 51 18 70 -19 69Z', main, 3)
   path(c, 'M-20 54L19 57 18 63 -20 59Z', ink)
-  c.translate(0, 72)
-  path(
-    c,
-    'M-13 -5Q-16 1 -15 7L-24 19Q-25 26 -20 26L-12 22 -11 36Q-10 43 -5 40L-3 43Q1 45 4 39Q10 42 12 35L16 28Q21 11 13 -4Z',
-    ivory,
-    3.5,
-  )
-  path(c, 'M-13 -1L-10 9 -18 20 -9 15 -5 37 0 17 14 6 12 -4Z', '#b5afcd')
-  path(c, 'M-4 27L-3 40M4 24L5 38M11 22L11 33', 'transparent', 1.8)
+  c.restore()
+  c.save()
+  c.translate(hand.x, hand.y)
+  c.rotate(Math.atan2(elbow.x - hand.x, hand.y - elbow.y) + (glove?.bend ?? 0) * sign)
+  const roll = glove?.roll ?? 1
+  const front = roll >= 0
+  c.scale(sign * (front ? -1 : 1) * (0.48 + 0.52 * Math.abs(roll)), 1)
+  if (glove?.hand === 'point' || glove?.hand === 'heart' || glove?.hand === 'fist') {
+    path(c, 'M-15 -3Q-23 7 -15 26Q-8 35 11 29Q21 25 18 5L14 -4Z', ivory, 3.5)
+    if (glove.hand === 'point') {
+      path(c, 'M-13 15L-14 44Q-10 52 -5 45L-3 20', ivory, 3)
+      ellipse(c, -10, 44, 3.5, 4.5, main)
+    }
+    if (glove.hand === 'heart') {
+      path(c, 'M-14 13L2 35Q11 39 10 31L2 17', ivory, 3)
+      path(c, 'M3 19L-15 32Q-19 39 -11 39L10 30', ivory, 3)
+      path(c, 'M-2 42C-24 48 -8 63 -2 53C5 63 18 48 -2 42Z', '#ff598e', 2)
+    }
+    path(c, 'M-15 0Q-27 5 -12 22L-2 17 -6 8', ivory, 3)
+    path(c, 'M4 22L4 30M11 20L12 27', 'transparent', 2)
+  } else {
+    path(
+      c,
+      'M-14 -5L-16 9 -25 17Q-30 25 -23 26L-14 21 -16 39Q-13 47 -8 42L-5 25 -4 45Q1 51 4 44L4 25 9 41Q14 45 16 39L13 23 19 34Q25 37 25 30L17 9 14 -5Z',
+      ivory,
+      3.2,
+    )
+    if (front) {
+      path(c, 'M-12 9Q-2 7 -4 19M2 5L12 17', 'transparent', 2.5, '#b090b1')
+      ellipse(c, 3, 12, 5, 5, main)
+    } else {
+      path(c, 'M-13 2L13 2 16 18 0 23 -14 18Z', '#514475', 2)
+      path(c, 'M-7 7L9 8 12 13 -7 12Z', main)
+    }
+  }
   c.restore()
 }
 
@@ -166,12 +237,15 @@ function helmet(c: Pen, pose: Pose, beat: number, [main, , , accent]: Palette) {
   c.save()
   c.translate(pose.head.x, pose.head.y)
   c.rotate(pose.tilt * 0.66 + Math.sin(beat * Math.PI) * 0.08)
+  const yaw = pose.details?.face ?? 0
+  const front = Math.cos(yaw)
+  const turn = Math.sin(yaw)
   for (const side of [-1, 1]) {
     c.save()
+    c.translate(12 * turn + side * (15 + 22 * Math.abs(front)), -36)
     c.scale(side, 1)
-    path(c, 'M17 -38Q42 -64 54 -62Q60 -48 50 -9Z', accent, 4)
-    path(c, 'M27 -39L51 -57 46 -22Z', ink)
-    path(c, 'M36 -39L48 -50 44 -34Z', '#55446f')
+    path(c, 'M-22 9Q3 -24 16 -26Q22 -4 12 24Z', accent, 4)
+    if (front > 0) path(c, 'M-9 1L13 -18 8 14Z', ink)
     c.restore()
   }
   ellipse(c, 0, 0, 60, 54, ink)
@@ -182,43 +256,91 @@ function helmet(c: Pen, pose: Pose, beat: number, [main, , , accent]: Palette) {
   glass.addColorStop(0.35, '#130e23')
   glass.addColorStop(0.77, '#080817')
   glass.addColorStop(1, '#3f3059')
-  ellipse(c, 0, 0, 54, 49, glass)
-  path(c, 'M-41 -25Q-22 -54 17 -43Q-14 -41 -22 -26Z', '#877abd')
-  path(c, 'M-27 -36Q-15 -43 2 -44L-13 -40 -20 -35Z', ivory)
-  for (const side of [-1, 1]) {
-    c.save()
-    c.scale(side, 1)
-    ellipse(c, 54, 2, 15, 27, ink)
-    ellipse(c, 56, 0, 11, 24, '#b8b5ce')
-    ellipse(c, 59, 0, 9, 22, accent)
-    ellipse(c, 62, 0, 6, 18, main)
-    path(c, 'M57 -17L63 -15 65 -6 60 -9Z', ivory)
+  c.save()
+  c.beginPath()
+  c.ellipse(0, 0, 55, 49, 0, 0, Math.PI * 2)
+  c.clip()
+  c.fillStyle = '#3d355b'
+  c.fillRect(-56, -52, 112, 104)
+  c.save()
+  c.translate(-36 * turn, 0)
+  path(c, 'M-51 -12Q0 -37 51 -12L45 23Q0 39 -45 23Z', ink, 3)
+  path(c, 'M-28 -6L-1 13 28 -6 22 9 0 21 -24 9Z', main)
+  path(c, 'M-19 -43L-8 -43 -9 -31 -20 -29ZM0 -44H11L13 -31 2 -32Z', accent)
+  c.restore()
+  if (front > -0.58) {
+    c.translate(48 * turn, 0)
+    const width = clamp(0.54 + 0.53 * front, 0.14, 1)
+    c.scale(width, 1)
+    ellipse(c, 0, 0, 56, 52, ink)
+    ellipse(c, 0, 0, 54, 49, glass)
+    path(c, 'M-41 -25Q-22 -54 17 -43Q-14 -41 -22 -26Z', '#877abd')
+    path(c, 'M-27 -36Q-15 -43 2 -44L-13 -40 -20 -35Z', ivory)
     c.shadowColor = aqua
     c.shadowBlur = 13
-    c.beginPath()
     const blink = (beat + 32) % 8 > 7.8
-    c.roundRect(15, blink ? 3 : -10, 11, blink ? 4 : 25, 6)
-    c.fillStyle = aqua
-    c.fill()
+    for (const side of [-1, 1]) {
+      c.beginPath()
+      c.roundRect(side * 21 - 5.5, blink ? 3 : -10, 11, blink ? 4 : 25, 6)
+      c.fillStyle = aqua
+      c.fill()
+    }
+    path(c, 'M-10 20Q-8 27 0 21Q7 27 10 20', 'transparent', 3.5, aqua)
+  }
+  c.restore()
+  for (const side of [-1, 1]) {
+    if (side * turn > 0.36) continue
+    c.save()
+    c.translate(side * 55 * Math.abs(front), 0)
+    c.scale(side * (1 + Math.abs(turn) * 0.68), 1)
+    ellipse(c, 0, 2, 15, 27, ink)
+    ellipse(c, 1, 0, 11, 24, '#b8b5ce')
+    ellipse(c, 4, 0, 9, 22, accent)
+    ellipse(c, 7, 0, 6, 18, main)
+    path(c, 'M2 -17L8 -15 10 -6 5 -9Z', ivory)
     c.restore()
   }
-  path(c, 'M-10 20Q-8 27 0 21Q7 27 10 20', 'transparent', 3.5, aqua)
   c.restore()
 }
 
 export function coach(c: Pen, pose: Pose, beat: number, skin: number) {
   const palette = palettes[(skin - 1) % palettes.length]
+  const { details } = pose
+  const front = Math.cos(details?.chest ?? 0)
+  const near = (a: Limb) => ((a[0].z ?? 0) + (a[1].z ?? 0)) * 0.5
+  const sides = [
+    { arm: pose.leftArm, leg: pose.leftLeg, sign: -1, ...details?.left },
+    { arm: pose.rightArm, leg: pose.rightLeg, sign: 1, ...details?.right },
+  ]
   c.save()
   c.lineCap = 'round'
   c.lineJoin = 'round'
-  pants(c, pose.leftLeg, -1, palette)
-  pants(c, pose.rightLeg, 1, palette)
+  for (const { shoe } of sides) {
+    if (!shoe) continue
+    const p = shoe.contact
+    c.save()
+    c.globalAlpha = clamp(1 + p.y / 120)
+    ellipse(c, p.x - 13 * Math.sin(shoe.yaw), 33, 48, 9, '#180b3c88')
+    c.restore()
+  }
+  for (const { leg, sign, shoe } of sides.sort((a, b) => near(a.leg) - near(b.leg))) {
+    pants(c, leg, sign * Math.sign(Math.cos(details?.hips ?? 0)), palette, shoe)
+  }
+  sides.sort((a, b) => near(a.arm) - near(b.arm))
+  for (const { arm, sign, glove } of sides) {
+    if (near(arm) < -12 || front < -0.65) {
+      sleeve(c, arm, sign, palette, false)
+      sleeve(c, arm, sign, palette, true, glove)
+    }
+  }
   jacket(c, pose, palette)
-  sleeve(c, pose.leftArm, -1, palette, false)
-  sleeve(c, pose.rightArm, 1, palette, false)
+  for (const { arm, sign } of sides) {
+    if (near(arm) >= -12 && front >= -0.65) sleeve(c, arm, sign, palette, false)
+  }
   helmet(c, pose, beat, palette)
-  sleeve(c, pose.leftArm, -1, palette, true)
-  sleeve(c, pose.rightArm, 1, palette, true)
+  for (const { arm, sign, glove } of sides) {
+    if (near(arm) >= -12 && front >= -0.65) sleeve(c, arm, sign, palette, true, glove)
+  }
   c.restore()
 }
 
@@ -261,6 +383,42 @@ export function pictogram(c: Pen, pose: Pose, active: boolean, colors?: string[]
     c.restore()
   }
   ellipse(c, pose.head.x, pose.head.y - 8, 45, 45, body)
+  if (pose.details) {
+    const { left, right, face } = pose.details
+    if (Math.abs(Math.sin(face)) > 0.45)
+      ellipse(c, pose.head.x + Math.sin(face) * 32, pose.head.y - 10, 10, 10, marker)
+    if (Math.abs(face) > 1) {
+      c.save()
+      c.scale(Math.sign(face), 1)
+      const spin = Math.abs(face) > Math.PI
+      const arrow = spin ? 'M104 -218 C-183 -270 -268 -98 118 -153' : 'M102 -192H223'
+      path(c, arrow, 'transparent', 22, marker)
+      path(
+        c,
+        spin ? 'M69 -187L124 -154 83 -109' : 'M181 -232L226 -192 181 -152',
+        'transparent',
+        22,
+        marker,
+      )
+      c.restore()
+    } else if (Math.max(left.shoe.contact.y, right.shoe.contact.y) < -10) {
+      for (const s of [-1, 1]) {
+        c.save()
+        c.scale(s, 1)
+        path(c, 'M192 -65V-180M148 -132L192 -180 236 -132', 'transparent', 21, marker)
+        c.restore()
+      }
+    }
+    for (const [index, shoe] of [left.shoe, right.shoe].entries()) {
+      const endpoint = limbs[index + 2][2]
+      c.beginPath()
+      c.moveTo(endpoint.x, endpoint.y)
+      c.lineTo(endpoint.x + 48 * Math.sin(shoe.yaw), endpoint.y + 35 * Math.sin(shoe.pitch) + 6)
+      c.strokeStyle = colors?.[index + 2] ?? body
+      c.lineWidth = 23
+      c.stroke()
+    }
+  }
   for (const [, , d] of limbs.filter(visible)) {
     ellipse(c, d.x, d.y, 21, 21, colors ? ivory : marker)
   }

@@ -67,12 +67,17 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
     const c = canvas.getContext('2d')!
     let id = 0
     let lastDraw = -1
-    function draw() {
+    let previous = -Infinity
+    function draw(now: number) {
       id = requestAnimationFrame(draw)
-      const w = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2))
-      const h = Math.round(canvas.clientHeight * Math.min(devicePixelRatio, 2))
+      if (now - previous < 15) return
+      const { clientWidth, clientHeight } = canvas
+      const density = Math.min(devicePixelRatio, 2, 1440 / Math.max(clientWidth, clientHeight))
+      const w = Math.round(clientWidth * density)
+      const h = Math.round(clientHeight * density)
       const t = audio.currentTime
       if (t === lastDraw && canvas.width === w && canvas.height === h) return
+      previous = now
       lastDraw = t
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
@@ -99,7 +104,7 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
       coach(c, pose, beat, track.stage)
       c.restore()
     }
-    draw()
+    draw(performance.now())
     return () => cancelAnimationFrame(id)
   }, [audio, judge, track])
   return <canvas aria-label="领舞" className="dancer" ref={ref} />
@@ -247,7 +252,7 @@ export function Stage({
   const message = time > 0 ? '音乐缓冲中…' : '正在加载音乐…'
   const hit = judge.hits.at(-1)
   const focus = hit && time - judge.cues[hit.index].time < 1.4
-  const remaining = target ? clamp((target.time + wrap - time) / (period * 2)) : 0
+  const remaining = target ? clamp((target.time + wrap - time) / (period * target.span)) : 0
   const hint = guidance(frame.body, frame.face)
   const crossed = partner && (frame.x ?? 0) > (partner.frame.x ?? 1)
   return (
@@ -393,6 +398,7 @@ export function Stage({
               </div>
             </div>
             <strong>{target.name}</strong>
+            <small className="move-tip">{target.tip}</small>
           </div>
         )}
         {upcoming && (

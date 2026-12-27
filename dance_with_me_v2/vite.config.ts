@@ -1,16 +1,37 @@
+import { cp } from 'node:fs/promises'
+import { basename } from 'node:path'
+
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 import { pair } from './api/pair'
+import tracks from './src/tracks.json'
+
+const published = new Set(tracks.map((song) => song.id))
 
 export default defineConfig({
+  build: { copyPublicDir: false },
   worker: { format: 'es' },
   optimizeDeps: { include: ['@mediapipe/tasks-vision'] },
   server: {
+    watch: { ignored: ['**/.studio/**', '**/test-results/**', '**/playwright-report/**'] },
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.studio/**', '**/.vercel/**'] },
   },
   plugins: [
     react(),
+    {
+      name: 'published-media',
+      apply: 'build',
+      async writeBundle({ dir }) {
+        await cp('public', dir!, {
+          recursive: true,
+          filter(path) {
+            const asset = /^(\d+)\.(?:mp3|webp)$/.exec(basename(path))
+            return !asset || published.has(Number(asset[1]))
+          },
+        })
+      },
+    },
     {
       name: 'local-pairing',
       configureServer(server) {

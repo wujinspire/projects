@@ -1,6 +1,17 @@
+import { signalTimeoutMs } from './score'
 import type { PlayerMode, Players } from './score'
 
 export type Capture = (players: Players, latency: number) => void
+
+export function frameSize(width: number, height: number) {
+  const scale = 1280 / Math.max(width, height)
+  if (scale >= 1) return
+  return {
+    resizeWidth: Math.round(width * scale),
+    resizeHeight: Math.round(height * scale),
+    resizeQuality: 'low' as const,
+  }
+}
 
 export function camera(
   video: HTMLVideoElement,
@@ -8,6 +19,7 @@ export function camera(
   capture?: Capture,
   deviceId?: string,
   mode?: () => PlayerMode,
+  photos?: () => boolean,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
     status('请用新版浏览器，通过 HTTPS 或 localhost 打开', true)
@@ -51,16 +63,21 @@ export function camera(
     status(message, true)
   }
   function tick() {
-    if (stopped) return
+    if (stopped || !worker) return
+    const detector = worker
     raf = requestAnimationFrame(tick)
-    if (busy || video.readyState < 2 || video.currentTime - last < 0.045) return
+    if (busy || document.hidden || video.readyState < 2) return
+    const current = mode?.()
+    const interval = current === 'auto' ? 0.085 : 0.045
+    if (video.currentTime - last < interval) return
     last = video.currentTime
     busy = true
     const time = performance.now()
-    createImageBitmap(video).then(
+    const size = frameSize(video.videoWidth, video.videoHeight)
+    createImageBitmap(video, size).then(
       (image) => {
-        if (!worker) image.close()
-        else worker.postMessage({ image, time, mode: mode?.() }, [image])
+        if (worker !== detector) image.close()
+        else detector.postMessage({ image, time, mode: current, photos: photos?.() }, [image])
       },
       () => fail('无法读取摄像头，请重新连接'),
     )
@@ -76,15 +93,30 @@ export function camera(
     clearTimeout(timeout)
     if (stopped) return
     if (!capture) return status('')
-    status('正在加载动作识别…')
+    startDetection(!navigator.maxTouchPoints)
+  }
+  function startDetection(gpu: boolean) {
+    status(gpu ? '正在加载动作识别…' : '正在加载动作识别（兼容模式）…')
     watch(20_000, '动作识别加载较慢，可继续等待或重试')
-    worker = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
-    worker.onerror = () => detectionFailed('识别引擎启动失败，请重试或更新浏览器')
-    worker.onmessage = ({ data }) => {
-      if (data.error) return detectionFailed(data.error)
+    const engine = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
+    worker = engine
+    const retry = (message: string) => {
+      if (worker !== engine) return
+      if (!gpu) return detectionFailed(message)
+      stopDetection()
+      busy = false
+      waiting = true
+      startDetection(false)
+    }
+    engine.onerror = () => retry('识别引擎启动失败，请重试或更新浏览器')
+    engine.onmessage = ({ data }) => {
+      if (engine !== worker) return
+      if (data.download) return detectionFailed(data.error)
+      if (data.error) return retry(data.error)
       if (data === 'ready') {
         status('正在识别动作…')
-        watch(6000)
+        clearTimeout(timeout)
+        timeout = window.setTimeout(() => retry('首次识别超时，请重新连接'), 6000)
         tick()
         return
       }
@@ -93,9 +125,10 @@ export function camera(
         waiting = false
         status('')
       }
-      watch(1500)
-      capture([data.frame, data.partner], performance.now() - data.time)
+      watch(signalTimeoutMs)
+      capture?.([data.frame, data.partner], performance.now() - data.time)
     }
+    engine.postMessage({ gpu })
   }
 
   status('请允许使用摄像头…')
@@ -106,6 +139,7 @@ export function camera(
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
         width: { ideal: 960 },
         height: { ideal: 720 },
+        frameRate: { ideal: 24 },
       },
     })
     .then(open)

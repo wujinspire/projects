@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { frameSize } from '../src/camera'
 import { chart, target } from '../src/dance'
 import type { Body, Cue } from '../src/dance'
 import {
@@ -8,6 +9,7 @@ import {
   cameraHint,
   candidate,
   canJoin,
+  confirmedCount,
   distinct,
   pairHint,
   Partners,
@@ -167,6 +169,27 @@ test('A brief or same-side second detection cannot lock a solo dancer into a duo
   assert.equal(auto.observe(pair, 3400), false)
 })
 
+test('Show an opening head count only when the fresh frame matches the confirmed mode', () => {
+  const pair: Players = [person(0.25), person(0.75)]
+  assert.equal(confirmedCount(nobody, false), undefined)
+  assert.equal(confirmedCount([pair[0], empty], true), undefined)
+  assert.equal(confirmedCount(pair, false), undefined)
+  assert.equal(confirmedCount([empty, pair[1]], false), 1)
+  assert.equal(confirmedCount(pair, true), 2)
+})
+
+test('Camera inference bounds landscape and portrait buffers without stretching either dancer', () => {
+  assert.equal(frameSize(720, 1280), undefined)
+  assert.equal(frameSize(640, 480), undefined)
+  assert.deepEqual(frameSize(1920, 1080), {
+    resizeWidth: 1280,
+    resizeHeight: 720,
+    resizeQuality: 'low',
+  })
+  assert.equal(frameSize(1080, 1920)?.resizeWidth, 720)
+  assert.equal(frameSize(3840, 2160)?.resizeHeight, 720)
+})
+
 test('Automatic duo confirmation needs enough consecutive frames and tolerates one brief loss', () => {
   const auto = new AutoDuo()
   const pair: Players = [person(0.2), person(0.75)]
@@ -292,7 +315,7 @@ test('One missing player loses only their own points and combo', () => {
   const a = perform('relaxed', (cue) => cue.pose)
   const b = perform('relaxed', (cue, i) => (i >= 30 && i < 40 ? null : cue.pose))
   assert.equal(a.longest, cues.length)
-  assert.equal(b.longest, 38)
+  assert.equal(b.longest, Math.max(30, cues.length - 40))
   assert.equal(b.score, Math.round((10000 * (cues.length - 10)) / cues.length))
   for (let i = 30; i < 40; i++) {
     assert.equal(a.hits[i].score, 100)

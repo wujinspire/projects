@@ -33,7 +33,12 @@ for (const [file, path, hash] of models) {
   if (!existsSync(dest)) await writeFile(dest, data)
 }
 
-const credits = ['Dance With Me 2 · Third-party software and fonts']
+const credits = [
+  'Dance With Me 2 · Motion data, third-party software and fonts',
+  'Data used in this project was obtained from mocap.cs.cmu.edu. ' +
+    'The database was created with funding from NSF EIA-0196217.',
+  'BVH conversion by Bruce Hahne · https://github.com/una-dinosauria/cmu-mocap',
+]
 for (const path of [
   'react/LICENSE',
   'react-dom/LICENSE',

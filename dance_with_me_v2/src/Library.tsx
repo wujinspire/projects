@@ -19,6 +19,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 import { artwork, best, clock, levels, music, personalBest, playMusic, songs } from './catalog'
 import type { Track } from './dance'
@@ -68,6 +69,8 @@ export function Library() {
   const [favorites, setFavorites] = useState(() =>
     songs.filter((s) => localStorage.getItem('fav-' + s.id) === '1').map((s) => s.id),
   )
+  const [autoplay, setAutoplay] = useState(true)
+  const [collection, setCollection] = useState('all')
   const [saved, showSaved] = useState(false)
   const [level, setLevel] = useState(0)
   const [query, search] = useState('')
@@ -80,6 +83,7 @@ export function Library() {
   const visible = songs.filter(
     (s) =>
       (!saved || favorites.includes(s.id)) &&
+      (collection === 'all' || s.id >= 51 === (collection === 'kpop')) &&
       (!level || s.level === level) &&
       (s.title + ' ' + s.genre).toLowerCase().includes(query.trim().toLowerCase()),
   )
@@ -96,6 +100,7 @@ export function Library() {
     setError('')
     if (!visible.includes(next)) {
       showSaved(false)
+      setCollection('all')
       setLevel(0)
       search('')
     }
@@ -113,7 +118,13 @@ export function Library() {
     scroll.current = window.scrollY
     audio.current?.pause()
     select(song)
-    setMode(initial)
+    flushSync(() => setMode(initial))
+    // Prime the same media element while the initial tap still has user activation.
+    const player = document.querySelector<HTMLAudioElement>('.game audio')
+    if (player) {
+      void player.play().catch(() => {})
+      player.pause()
+    }
   }
 
   useEffect(() => {
@@ -134,6 +145,8 @@ export function Library() {
         initial={mode}
         track={song}
         nextTrack={next}
+        autoplay={autoplay}
+        onAutoplay={setAutoplay}
         select={pick}
         exit={() => setMode(null)}
       />
@@ -185,9 +198,14 @@ export function Library() {
             {song.genre}
           </div>
           <h1 key={song.id}>
-            {song.title.split(' ').map((line, i) => (
-              <span key={i}>{line} </span>
-            ))}
+            {song.title === 'Supercharged' ? (
+              <>
+                <span>Super</span>
+                <span>charged</span>
+              </>
+            ) : (
+              song.title.split(' ').map((line, i) => <span key={i}>{line} </span>)
+            )}
           </h1>
           <div className="facts">
             <Difficulty level={song.level} />
@@ -201,7 +219,7 @@ export function Library() {
             </span>
           </div>
           <div className="actions">
-            <button className="primary" onClick={() => start('choose')}>
+            <button className="primary" onClick={() => start('phone')}>
               <Play fill="currentColor" />
               开始跳舞
             </button>
@@ -248,9 +266,40 @@ export function Library() {
         )}
       </section>
       <section className="shelf">
+        <div className="collections">
+          <div role="group" aria-label="曲库分类">
+            {['all', 'pop', 'kpop'].map((key, i) => (
+              <button
+                key={key}
+                aria-pressed={collection === key}
+                onClick={() => {
+                  setCollection(key)
+                  setPage(null)
+                }}
+              >
+                {['全部', '常规', 'K-pop'][i]}
+              </button>
+            ))}
+          </div>
+          <label className="face-choice">
+            <input
+              type="checkbox"
+              checked={autoplay}
+              onChange={(e) => setAutoplay(e.target.checked)}
+            />
+            自动连播
+          </label>
+        </div>
         <div className="bar">
           <h2>
-            {saved ? '我的收藏' : '全部舞曲'} <small>{visible.length}</small>
+            {saved
+              ? '我的收藏'
+              : collection === 'kpop'
+                ? 'K-pop 舞曲'
+                : collection === 'pop'
+                  ? '常规舞曲'
+                  : '全部舞曲'}{' '}
+            <small>{visible.length}</small>
           </h2>
           <label className="search">
             <Search />
@@ -304,6 +353,7 @@ export function Library() {
               className="text"
               onClick={() => {
                 showSaved(false)
+                setCollection('all')
                 setLevel(0)
                 search('')
                 setPage(null)
@@ -359,7 +409,8 @@ export function Library() {
         <p>领舞往屏幕左边伸手，你也伸左手。看下一个动作的图标，外圈收拢时摆到位。</p>
         <p>
           左右手臂各占 30%，左右腿各占 15%，躯干占
-          10%。默认宽松，动作方向大致正确、跟上节拍就能得分。严格模式更看重角度和时间。出框的部位不计分。
+          10%。默认宽松，方向大致正确、跟上节拍就能得分。转圈和跳跃也看过程，出框的部位不计分。
+          严格模式更看重角度和时间，拍清手脚时还会看掌心和脚尖的朝向。
         </p>
         <p>
           默认自动判断开场人数。一人跳可选「单人」，两人跳可选「双人」锁定人数。
@@ -367,14 +418,19 @@ export function Library() {
           各自计分和复盘，双人成绩不写入单人纪录。
         </p>
         <p>
-          使用电脑摄像头，或在大屏点「手机配对」，用同一 Wi-Fi
-          下的手机扫码。请留好活动空间，确保双手和双脚都入镜。
+          在大屏点「开始跳舞」，用同一 Wi-Fi 下的手机扫码，或直接选本机摄像头。
+          请留好活动空间，确保双手和双脚都入镜。
+        </p>
+        <p>
+          默认按当前曲单连播。手机配对后入镜 6 秒开跳，每首结束休息 15 秒。
+          准备和休息时，胸前交叉双腕暂停连播，举高双手 1 秒开始，单手左右来回摆切歌。
+          跳舞时这些手势不会打断歌曲。
         </p>
         <p>
           跟跳时可点右上角的小窗图标或按 M 查看自己。手机配对时先在手机上开启大屏预览。
           隐藏小窗后照常评分。
         </p>
-        <p>人脸只提示朝向。空格暂停，Esc 返回。结束后可对照动作复盘，选中一拍放慢练习。</p>
+        <p>人脸用于朝向提示和本局结算头像，换歌或退出即清除。结束后可以复盘和慢速练习。</p>
         <button className="primary" onClick={() => modal.current?.close()}>
           去选歌
           <ArrowDown />

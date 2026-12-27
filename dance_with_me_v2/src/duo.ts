@@ -31,6 +31,11 @@ export function canJoin(players: Players) {
 
 const maxGap = 450
 
+export function confirmedCount(players: Players, duo: boolean) {
+  const count = players.filter((p) => p.body).length
+  return count === (duo ? 2 : 1) ? count : undefined
+}
+
 export class AutoDuo {
   private since = 0
   private last = -Infinity

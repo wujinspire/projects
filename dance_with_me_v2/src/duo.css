@@ -245,6 +245,11 @@
   .player-score .total {
     font-size: min(8.5vw, 4.7dvh);
   }
+  .with-mirror .player-score .total {
+    font-size: min(6.65vw, 4.55dvh);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
   .player-line strong {
     font-size: 0.94em;
   }
@@ -399,5 +404,319 @@
 @media (max-height: 420px) and (orientation: landscape) {
   .results:has(.pair-results) .parts {
     grid-area: 1/2/4/3;
+  }
+}
+
+.face-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  font-size: clamp(15px, 1.1vw, 19px);
+  font-weight: 700;
+}
+.face-choice input {
+  accent-color: var(--mint);
+  width: 1.15em;
+  height: 1.15em;
+}
+.portrait {
+  display: inline-grid;
+  place-items: center;
+  width: clamp(52px, 8dvh, 88px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #21183e;
+  border: 3px solid var(--player, var(--mint));
+  border-radius: 50%;
+  margin-right: 12px;
+  vertical-align: middle;
+}
+.portrait.fallback svg {
+  width: 54%;
+  height: 54%;
+  color: var(--player, var(--mint));
+}
+.pair-results strong:has(.portrait) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pair-results .portrait,
+.phone .portrait {
+  width: clamp(38px, 6.5dvh, 66px);
+  margin-right: 4px;
+}
+@media (max-height: 550px) {
+  .portrait,
+  .pair-results .portrait,
+  .phone .portrait {
+    width: 38px;
+  }
+}
+
+.collections,
+.collections > div,
+.intermission,
+.pair-first {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.collections {
+  margin: 20px 0 0;
+}
+.collections + .bar {
+  margin-top: 15px;
+}
+.collections > div {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 28px;
+  background: #211d36;
+}
+.collections button {
+  padding: 9px 22px;
+  border-radius: 22px;
+  font-size: clamp(15px, 1.14vw, 20px);
+  font-weight: 750;
+  color: var(--muted);
+}
+.collections button[aria-pressed='true'] {
+  color: var(--mint);
+  background: #3c355e;
+}
+.pair-first {
+  text-align: left;
+  justify-content: center;
+  gap: clamp(15px, 2vw, 32px);
+  border-radius: 18px;
+  background: #110e27aa;
+  padding: 12px;
+  margin: 12px 0;
+}
+.pair-first .qr {
+  width: clamp(140px, 23dvh, 220px) !important;
+  max-width: 34vw;
+  display: block;
+}
+.pair-first strong {
+  font-size: clamp(18px, 3.1dvh, 29px);
+  color: var(--mint);
+}
+.pair-first p {
+  text-wrap: balance;
+  font-size: clamp(15px, 2.15dvh, 21px);
+  margin: 8px 0;
+  max-width: 15em;
+}
+.pair-first small {
+  display: block;
+  color: var(--muted);
+  font-size: clamp(14px, 1.95dvh, 19px);
+}
+.pair-first button.text {
+  font-size: 15px;
+  padding: 6px 0 0;
+}
+.break-note,
+.intermission div {
+  display: grid;
+  gap: 4px;
+  color: var(--mint);
+  font-size: clamp(16px, 1.4vw, 24px);
+  font-weight: 700;
+}
+.break-note {
+  margin: 12px auto;
+}
+.break-note span,
+.intermission span {
+  color: white;
+  font-size: 0.86em;
+}
+.intermission {
+  padding: 12px;
+  border-radius: 18px;
+  margin-top: 14px;
+  gap: 8px;
+  background: #0d0b2088;
+}
+.intermission div {
+  flex: 1;
+  font-size: 16px;
+  text-align: left;
+}
+.intermission button.secondary {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.target .move-tip {
+  max-width: min(12em, 16vw);
+  font-size: clamp(16px, 1.36vw, 24px);
+  color: var(--mint);
+  text-wrap: balance;
+  white-space: normal;
+  line-height: 1.25;
+}
+.review-detail small {
+  color: var(--mint);
+  font-weight: 700;
+}
+@media (max-width: 680px) {
+  .collections {
+    gap: 5px;
+  }
+  .collections > div {
+    gap: 1px;
+  }
+  .collections button {
+    padding: 7px 11px;
+    font-size: 14px;
+  }
+  .intermission {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .intermission div {
+    min-width: 100%;
+    text-align: center;
+  }
+  .pair-first {
+    gap: 10px;
+    padding: 9px;
+  }
+  .pair-first .qr {
+    max-width: 33vw;
+  }
+  .setup-panel.sheet .kicker {
+    margin-inline: 26px;
+    letter-spacing: 0.06em;
+    justify-content: center;
+  }
+  .pair-first p {
+    font-size: 14px;
+  }
+}
+@media (max-height: 630px), (max-width: 720px) {
+  .pair-first {
+    margin: 6px 0;
+  }
+}
+@media (max-aspect-ratio: 3/4), (max-width: 630px) and (orientation: portrait) {
+  .target strong {
+    font-size: clamp(14px, 4vw, 22px);
+  }
+  .target .move-tip {
+    font-size: clamp(12px, 3.1vw, 17px);
+    max-width: 24vw;
+  }
+  .target {
+    gap: 3px;
+  }
+  .target label {
+    font-size: 13px;
+  }
+  .target .ring div {
+    width: min(18vw, 8.5dvh);
+  }
+  .playing:has(.pair-board) .cues {
+    width: 92%;
+    justify-content: center;
+  }
+  .playing:has(.pair-board) .target {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+    text-align: left;
+  }
+  .playing:has(.pair-board) .ring {
+    grid-area: 1/1/4/2;
+  }
+  .playing:has(.pair-board) .target .move-tip {
+    max-width: 34vw;
+  }
+  .playing:has(.pair-board) .target strong {
+    font-size: clamp(17px, 4.8vw, 26px);
+  }
+  .playing:has(.pair-board) .target .ring div {
+    width: min(22vw, 12dvh);
+  }
+  .playing:has(.pair-board) .next {
+    padding: 8px 10px;
+  }
+}
+@media (max-height: 630px) and (orientation: landscape) {
+  .target .move-tip {
+    font-size: clamp(12px, 2.9dvh, 16px);
+    max-width: min(11em, 17vw);
+  }
+  .target .ring div {
+    width: min(18dvh, 12vw);
+  }
+  .with-mirror .target {
+    gap: 0.2em;
+    padding: 0.35em 0.5em;
+  }
+  .with-mirror .target .ring div {
+    width: min(16dvh, 11vw);
+  }
+  .setup-panel.sheet:has(.pair-first) {
+    padding: 16px;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .setup-panel.sheet:has(.pair-first) {
+    width: min(840px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 6px 12px;
+  }
+  .setup-panel.sheet:has(.pair-first) :is(.kicker, .note) {
+    display: none;
+  }
+  .setup-panel.sheet:has(.pair-first) h2 {
+    grid-column: 1/-1;
+  }
+  .setup-panel.sheet:has(.pair-first) .pair-first {
+    grid-area: 2/1/6/2;
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    gap: 5px;
+    padding: 8px;
+  }
+  .pair-first p {
+    display: none;
+  }
+  .pair-first .qr {
+    width: min(41dvh, 26vw) !important;
+  }
+  .pair-first button.text {
+    padding: 0;
+    min-height: 32px;
+  }
+  .setup-panel.sheet:has(.pair-first) > :is(.play-settings, .autoplay-choice, .option, .twins) {
+    grid-column: 2;
+    margin: 0;
+  }
+  .setup-panel.sheet:has(.pair-first) .twins button {
+    font-size: 14px;
+    padding: 0 8px;
+    --size: 40px;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .with-mirror .next {
+    display: none;
+  }
+}
+@media (max-height: 330px) {
+  .target .move-tip {
+    display: none;
   }
 }

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { chart } from '../src/dance'
 import songs from '../src/tracks.json' with { type: 'json' }
 
 const button = (page: Page, name: string | RegExp) =>
@@ -43,7 +44,7 @@ async function pairCamera(page: Page, portrait = false) {
             c.restore()
           }
           c.restore()
-          requestAnimationFrame(draw)
+          window.setTimeout(draw, 50)
         }
         draw()
         return stream
@@ -112,6 +113,12 @@ test('Portrait camera recognizes tilted dancers and respects a manual player cho
   await button(page, '开始跟跳').click()
   await expect(scores(page).first()).not.toHaveText('00000')
   await expect(scores(page).last()).not.toHaveText('00000')
+  await finish(page)
+  const images = page.locator('.pair-results img.portrait')
+  await expect(images).toHaveCount(2)
+  const portraits = await images.evaluateAll((list) => list.map((i) => i.getAttribute('src')))
+  expect(new Set(portraits).size).toBe(2)
+  expect(await page.evaluate(() => JSON.stringify(localStorage).includes('image/jpeg'))).toBe(false)
 })
 
 test('Two faces alone give specific setup help and no dance points', async ({ page }) => {
@@ -128,6 +135,7 @@ test('Two faces alone give specific setup help and no dance points', async ({ pa
   await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 6)
   await finish(page)
   await expect(page.locator('.pair-results .final-score')).toHaveText(['0', '0'])
+  await expect(page.locator('img.portrait')).toHaveCount(0)
 })
 
 test('Automatic mode drops a departed second player and records only one score', async ({
@@ -154,6 +162,7 @@ test('Automatic mode drops a departed second player and records only one score',
   await expect(log).toHaveValue(/回到单人/)
   await expect(log).toHaveValue(/Sunset Rush 开场 · 自动 → 单人 · 检出 1 人 · 宽松/)
   await expect(log).toHaveValue(/Sunset Rush 结算 · [1-9]\d* 分/)
+  await expect(log).toHaveValue(/捕捉到动作 P1 [1-9]\d*\/51 拍/)
   const latest = await log.inputValue()
   await page.reload()
   await button(page, '玩法说明').click()
@@ -206,16 +215,20 @@ test('Manual duo keeps points, misses and reviews separate even after one dancer
   await expect(scores(page).last()).not.toHaveText('00000')
   await expect(scores(page).first()).toHaveText(left)
   await finish(page)
+  await button(page, '结束连播并关闭镜头').click()
   await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
   await button(page, '诊断记录').click()
   await expect(page.getByLabel('本机记录')).toHaveValue(/手选双人 → 双人 · 检出 1 人/)
+  await expect(page.getByLabel('本机记录')).toHaveValue(
+    /捕捉到动作 P1 [1-9]\d*\/51 拍 · P2 [1-9]\d*\/51 拍/,
+  )
   await button(page, '关闭记录').click()
   for (const i of [1, 2]) {
     await button(page, '查看 P' + i + ' 成绩').click()
     await button(page, '动作复盘').click()
     const dialog = page.getByRole('dialog', { name: '动作复盘' })
     await dialog.getByRole('slider').press('Home')
-    await expect(dialog.locator('.timeline i')).toHaveCount(78)
+    await expect(dialog.locator('.timeline i')).toHaveCount(chart(songs[0]).length)
     await expect(dialog.getByText('P' + i + ' 的动作')).toBeVisible()
     await expect(dialog.locator('.no-pose')).toHaveCount(i === 1 ? 0 : 1)
     await button(page, '关闭复盘').click()
@@ -238,6 +251,7 @@ test('Paired phone scores two dancers, then auto-detects a solo dancer on the ne
 }) => {
   test.setTimeout(120_000)
   await page.goto('/')
+  await page.getByLabel('自动连播').uncheck()
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
@@ -268,6 +282,8 @@ test('Paired phone scores two dancers, then auto-detects a solo dancer on the ne
   await finish(page)
   const results = await page.locator('.pair-results .final-score').allTextContents()
   await expect(button(phone, '再跳一次')).toBeVisible()
+  await expect(phone.locator('img.portrait')).toHaveCount(2)
+  await expect(page.locator('img.portrait')).toHaveCount(2)
   expect(await scoresOnPhone(phone)).toEqual(results.map(Number))
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
   await button(phone, '诊断记录').click()
@@ -322,7 +338,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
           const ready = document.body.dataset.bothReady ? 'raise' : 'p1'
           const intro = document.querySelector('.player-signals') ? ready : 'open'
           draw(t, t > 0 ? undefined : intro)
-          requestAnimationFrame(update)
+          window.setTimeout(update, 40)
         }
         update()
         return stream
@@ -341,6 +357,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     expect(totals).toHaveLength(2)
     expect(Math.min(...totals)).toBeGreaterThan(8500)
     expect(Math.abs(totals[1] - totals[0])).toBeLessThan(500)
+    await button(page, '结束连播并关闭镜头').click()
     await expect(page.locator('video')).toHaveJSProperty('srcObject', null)
   })
 }

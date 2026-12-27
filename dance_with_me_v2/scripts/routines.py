@@ -1,4 +1,4 @@
-"""Eight-beat phrases for tracks 2–50. Sides are from the player's mirror view."""
+"""Archive of the original eight-beat phrases. The current set lives in src/tracks.json."""
 
 # Each song has a verse, a chorus hook and a variation for the last chorus.
 MOTIFS: dict[int, tuple[str, str, str]] = {

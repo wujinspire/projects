@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { chart } from '../src/dance'
 import songs from '../src/tracks.json' with { type: 'json' }
 
 const button = (page: Page, name: string | RegExp) =>
@@ -128,14 +129,14 @@ test('Preview, save and remove a favorite across reloads', async ({ page }) => {
   await button(page, '收藏').click()
   await page.reload()
   await button(page, '我的收藏').click()
-  await expect(page.locator('[aria-pressed=true]')).toHaveCount(1)
+  await expect(page.locator('.tile[aria-pressed=true]')).toHaveCount(1)
   await button(page, '取消收藏').click()
-  await expect(page.locator('[aria-pressed]')).toHaveCount(0)
+  await expect(page.locator('.tile[aria-pressed]')).toHaveCount(0)
 })
 
 test('Retrying after a music outage recovers the preview and the full player', async ({ page }) => {
   let offline = true
-  await page.route('**/music/01.mp3', (route) =>
+  await page.route('**/music/01.mp3*', (route) =>
     offline ? route.fulfill({ status: 503 }) : route.continue(),
   )
   await button(page, '试听').click()
@@ -162,7 +163,7 @@ test('A stalled first audio request retries without another tap or a speed reset
   const stalled = new Promise<void>((resolve) => {
     release = resolve
   })
-  await page.route('**/music/01.mp3', async (route) => {
+  await page.route('**/music/01.mp3*', async (route) => {
     if (++requests === 1) {
       await stalled
       return route.abort()
@@ -188,7 +189,7 @@ async function stallSong(page: Page, delay = 0) {
     resume = resolve
   })
   let online = false
-  await page.route('**/music/01.mp3', async (route) => {
+  await page.route('**/music/01.mp3*', async (route) => {
     if (online) {
       if (!delay) return route.continue()
       await new Promise((resolve) => setTimeout(resolve, delay))
@@ -257,11 +258,11 @@ test('Both scores and combos survive a slow music reconnect', async ({ page }) =
 
 test('A song link selects the right page and next follows the filtered list', async ({ page }) => {
   const hero = page.getByRole('heading', { level: 1 })
-  await page.goto('/?song=50')
-  await expect(hero).toHaveText('Last Call')
-  await expect(page.locator('.tile.selected')).toContainText('Last Call')
+  await page.goto('/?song=60')
+  await expect(hero).toHaveText('Supercharged')
+  await expect(page.locator('.tile.selected')).toContainText('Supercharged')
   await page.getByRole('combobox', { name: '难度' }).selectOption('3')
-  await expect(page.locator('.tile.selected')).toContainText('Last Call')
+  await expect(page.locator('.tile.selected')).toContainText('Supercharged')
   await button(page, '收藏').click()
   await page.goto('/?song=3')
   await button(page, '收藏').click()
@@ -270,8 +271,8 @@ test('A song link selects the right page and next follows the filtered list', as
   await button(page, '开始跳舞').click()
   await button(page, '自由练习').click()
   await finishSong(page)
-  await button(page, /下一首 · Last Call/).click()
-  await expect(page).toHaveURL(/\?song=50$/)
+  await button(page, /下一首 · Supercharged/).click()
+  await expect(page).toHaveURL(/\?song=60$/)
   await button(page, '自由练习').click()
   await finishSong(page)
   await button(page, /下一首 · Mango Bay/).click()
@@ -320,7 +321,7 @@ test('Simulated play scores in sync and never records a personal best', async ({
   await expect(review.getByRole('heading')).toHaveText('双臂平展')
   await expect(review.getByText('目标动作')).toBeVisible()
   await expect(review.getByText('模拟动作')).toBeVisible()
-  await expect(review.locator('.timeline i')).toHaveCount(78)
+  await expect(review.locator('.timeline i')).toHaveCount(chart(songs[0]).length)
   await expect(review.getByRole('slider')).toHaveAttribute('aria-valuetext', /第 1 个，双臂平展/)
   await expect(review.locator('canvas')).toHaveCount(2)
   await expect(review.locator('.factors')).toContainText('节拍 × 100%')
@@ -360,7 +361,7 @@ test('Review drills loop the selected passage and leave results intact', async (
   await button(page, '暂停').click()
   await expect(player(page)).toHaveJSProperty('paused', true)
   const paused = await currentTime(page)
-  expect(paused).toBeGreaterThan(80)
+  expect(paused).toBeGreaterThan(songs[0].duration - 10)
   await button(page, '0.5×').click()
   await expect(player(page)).toHaveJSProperty('playbackRate', 0.5)
   await expect(player(page)).toHaveJSProperty('currentTime', paused)
@@ -612,6 +613,44 @@ test('A failed pose download keeps the mirror live and retry restores recognitio
   await expectScore(page)
 })
 
+test('GPU startup failure releases the worker and keeps the same camera for CPU scoring', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['camera'])
+  await page.evaluate(() => {
+    const Original = window.Worker
+    window.Worker = class extends Original {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options)
+        window.Worker = Original
+        this.postMessage = (message) => {
+          if (!message.gpu) throw new Error('Expected desktop acceleration')
+          const video = document.querySelector('video')!
+          const stream = video.srcObject as MediaStream
+          document.body.dataset.initialTrack = stream.getVideoTracks()[0].id
+          this.dispatchEvent(new MessageEvent('message', { data: { error: 'GPU unavailable' } }))
+        }
+      }
+      terminate() {
+        super.terminate()
+        document.body.dataset.released = 'true'
+      }
+    }
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('人体已识别')).toBeVisible(modelLoad)
+  await expect(page.locator('body')).toHaveAttribute('data-released', 'true')
+  const same = await page.locator('video').evaluate((video: HTMLVideoElement) => {
+    const track = (video.srcObject as MediaStream).getVideoTracks()[0]
+    return track.id === document.body.dataset.initialTrack && track.readyState === 'live'
+  })
+  expect(same).toBe(true)
+  await button(page, '开始跟跳').click()
+  await expectScore(page)
+})
+
 test('Scoring starts even if face detection cannot load', async ({ page, context }) => {
   await context.grantPermissions(['camera'])
   await page.route('**/vision/face.tflite', (route) => route.abort())
@@ -628,6 +667,7 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   context,
 }) => {
   await context.grantPermissions(['camera'])
+  await page.getByLabel('自动连播').uncheck()
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
   await startCamera(page)
@@ -638,6 +678,7 @@ test('A real pose and face pass through MediaPipe, then capture stops', async ({
   await finishSong(page)
   await expect(button(page, '再跳一次')).toBeVisible()
   await expect.poll(() => track.evaluate((t) => t.readyState)).toBe('ended')
+  await expect(page.locator('.final-score img.portrait')).toHaveCount(1)
   await button(page, '动作复盘').click()
   const review = page.getByRole('dialog', { name: '动作复盘' })
   await review.getByRole('slider').press('Home')
@@ -746,6 +787,7 @@ test('Paired practice uses only the phone camera and keeps the completed score',
   browser,
 }) => {
   test.setTimeout(130_000)
+  await page.getByLabel('自动连播').uncheck()
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
@@ -813,6 +855,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   await page.reload()
   await button(page, '我的收藏').click()
   await expect(page.locator('.tile')).toHaveCount(2)
+  await page.getByLabel('自动连播').uncheck()
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr.locator('canvas')).toBeVisible()
@@ -941,9 +984,9 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
   expect(await currentTime(page)).toBeGreaterThan(prior - 0.5)
   await expect(mirror).toHaveCount(0)
   await finishSong(page)
-  await phone.getByLabel('手机选歌').selectOption('50')
-  await expect(page).toHaveURL(/\?song=50$/)
-  await expect(page.getByRole('heading', { name: 'Last Call' })).toBeVisible()
+  await phone.getByLabel('手机选歌').selectOption('60')
+  await expect(page).toHaveURL(/\?song=60$/)
+  await expect(page.getByRole('heading', { name: 'Supercharged' })).toBeVisible()
   await expect(button(phone, '开始跟跳')).toBeVisible(modelLoad)
   await expect(mirror).toHaveCount(0)
   expect(phone.url()).toBe(nextLink)
@@ -960,15 +1003,17 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
       const { performer } = await import(source)
       const { canvas, draw } = performer(track)
       navigator.mediaDevices.getUserMedia = async () => {
+        const stream = canvas.captureStream(25)
         const start = performance.now()
         function update() {
+          if (!stream.active) return
           const t = document.querySelector('audio')!.currentTime
           const intro = performance.now() - start > 3500 ? 'raise' : 'open'
           draw(t, t > 0 ? undefined : intro)
-          requestAnimationFrame(update)
+          window.setTimeout(update, 40)
         }
         update()
-        return canvas.captureStream(25)
+        return stream
       }
     }, songs[0])
     await button(page, '开始跳舞').click()

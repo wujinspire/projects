@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { target } from '../src/dance'
+import { BreakGestures, Countdown, crossed } from '../src/gestures'
+import { RoundPortraits, withoutPhoto } from '../src/portraits'
+import { empty } from '../src/score'
+import type { Frame, Players } from '../src/score'
+
+function hand(x: number, right: boolean): Frame {
+  const body = target('rest')
+  const arm = right ? body.rightArm : body.leftArm
+  arm[1].y -= 85
+  arm[2].y = arm[0].y - 90
+  arm[2].x = x
+  return { body, face: true, facing: true, x: right ? 0.74 : 0.22 }
+}
+
+test('An X requires two visible wrists crossed above the elbows for a sustained hold', () => {
+  const gesture = new BreakGestures()
+  const b = target('cross')
+  for (const arm of [b.leftArm, b.rightArm]) arm[2].y = arm[0].y
+  assert.equal(crossed(b), true)
+  const actors: Players = [empty, { body: b, face: true, facing: true, x: 0.7 }]
+  for (let ms = 100; ms <= 700; ms += 100)
+    assert.equal(gesture.observe(actors, true, ms), undefined)
+  assert.equal(gesture.observe(actors, true, 800), 'hold')
+  assert.equal(gesture.observe(actors, true, 900), undefined)
+  b.leftArm[2].v = 0
+  assert.equal(crossed(b), false)
+})
+
+test('Either player and either waving direction skip once, small and single sweeps do not', () => {
+  for (const right of [true, false])
+    for (const sign of [-1, 1]) {
+      const gestures = new BreakGestures()
+      const send = (x: number, ms: number) => {
+        const h = hand(x * sign, right)
+        return gestures.observe(right ? [empty, h] : [h, empty], true, ms)
+      }
+      for (let i = 1; i < 9; i++) assert.equal(send(i % 2 ? 5 : 10, 100 * i), undefined)
+      assert.equal(send(110, 1000), undefined)
+      assert.equal(send(135, 1100), undefined)
+      assert.equal(send(-4, 1250), 'next')
+      assert.equal(send(130, 1400), undefined)
+      assert.equal(send(-4, 1580), undefined)
+    }
+})
+
+test('Tilting the phone or swaying sideways does not mask a small deliberate wave', () => {
+  for (const tilt of [-0.25, 0, 0.25])
+    for (const right of [false, true]) {
+      const gestures = new BreakGestures()
+      const signals = []
+      const samples = [31, 30, 33, 29, 32, 30, 21, 42, 20, 41, 21]
+      for (const [i, x] of samples.entries()) {
+        const frame = hand(0, right)
+        const body = frame.body!
+        const arm = right ? body.rightArm : body.leftArm
+        arm[2].x = arm[0].x + (right ? 1 : -1) * x * 1.32
+        arm[2].y = arm[0].y - 31
+        arm[1].y = arm[0].y + 25
+        for (const limb of [body.leftArm, body.rightArm, body.leftLeg, body.rightLeg]) {
+          for (const p of limb) {
+            const { x, y } = p
+            p.x = x * Math.cos(tilt) - y * Math.sin(tilt) + 65 * Math.cos(i * 2)
+            p.y = y * Math.cos(tilt) + x * Math.sin(tilt)
+          }
+        }
+        if (gestures.observe([frame, empty], false, 100 + i * 120) === 'next') signals.push(i)
+      }
+      assert.deepEqual(signals, [9])
+    }
+})
+
+test('Portraits follow confirmed seats, are absent from pose packets, and stay out of scoring', () => {
+  const portraits = new RoundPortraits()
+  const create = (x: number, i: number): Frame => ({
+    x,
+    body: target('open'),
+    face: true,
+    facing: true,
+    portrait: { jpeg: 'data:image/jpeg;base64,/9j/' + i + 'AAA', quality: 0.84 },
+  })
+  const a = create(0.25, 1),
+    b = create(0.75, 2)
+  const pair: Players = [a, b]
+  portraits.observe(pair, true, 100)
+  assert.deepEqual(portraits.results(true), ['', ''])
+  portraits.observe(pair, true, 200)
+  portraits.observe(pair, true, 300)
+  portraits.observe([b, a], true, 400)
+  assert.deepEqual(portraits.results(true), [a.portrait!.jpeg, b.portrait!.jpeg])
+  assert.ok(!JSON.stringify(withoutPhoto(a)).includes('jpeg'))
+  assert.deepEqual(new RoundPortraits().results(false), [''])
+})
+
+test('Autoplay waits for fresh consecutive camera frames and resets after losing a dancer', () => {
+  const timer = new Countdown(3)
+  for (let i = 0; i < 15; i++) timer.observe(true, 100 + 100 * i)
+  assert.equal(timer.observe(false, 1600), 3)
+  assert.equal(timer.observe(true, 1700), 3)
+  assert.equal(timer.observe(true, 3000), 3)
+  for (let i = 1; i < 30; i++) assert.ok(timer.observe(true, 3000 + 100 * i) > 0)
+  assert.equal(timer.observe(true, 6000), 0)
+})

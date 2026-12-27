@@ -89,6 +89,7 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
           </figure>
           <div className="review-detail">
             <h2>{cue.name}</h2>
+            <small>{cue.tip}</small>
             <strong className={hit.grade}>
               {hit.grade} · {hit.score}/100
             </strong>

@@ -15,11 +15,18 @@ import { camera } from './camera'
 import type { Capture } from './camera'
 import { levels, songs } from './catalog'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
-import { cameraHint, startPrompt } from './duo'
+import { cameraHint, confirmedCount, startPrompt } from './duo'
 import { connect } from './pair'
 import type { Command } from './pair'
+import { RoundPortraits, validPortrait, withoutPhoto } from './portraits'
 import { nobody, scoringNames, solo } from './score'
 import type { Frame, PlayerMode, Players, Scoring } from './score'
+
+export function useTracker<T>(create: () => T) {
+  const tracker = useRef<T | null>(null)
+  if (tracker.current === null) tracker.current = create()
+  return tracker as { current: T }
+}
 
 export function useStayAwake() {
   useEffect(() => {
@@ -46,15 +53,20 @@ export function useStayAwake() {
   }, [])
 }
 
-export function useCamera(active: boolean, receive?: Capture, mode: PlayerMode = 'solo') {
+export function useCamera(
+  active: boolean,
+  receive?: Capture,
+  mode: PlayerMode = 'solo',
+  photos = false,
+) {
   const video = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
   const [status, setStatus] = useState('等待摄像头')
   const [retryable, setRetryable] = useState(false)
   const [retry, setRetry] = useState(0)
   const [device, setDevice] = useState('')
-  const fn = useRef({ receive, mode })
-  fn.current = { receive, mode }
+  const fn = useRef({ receive, mode, photos })
+  fn.current = { receive, mode, photos }
   const scoring = !!receive
   useEffect(() => {
     if (!active) return
@@ -69,6 +81,7 @@ export function useCamera(active: boolean, receive?: Capture, mode: PlayerMode =
       scoring ? (...args) => fn.current.receive?.(...args) : undefined,
       device,
       () => fn.current.mode,
+      () => fn.current.photos,
     )
   }, [active, retry, scoring, device])
   const videoProps = {
@@ -309,10 +322,26 @@ export function Signal({ players, duo }: { players: Players; duo: boolean }) {
   )
 }
 
+export function Portrait({ src, player = 1 }: { src?: string; player?: number }) {
+  const label = 'P' + player + ' 结算头像'
+  return validPortrait(src) ? (
+    <img className="portrait" src={src} alt={label} draggable={false} />
+  ) : (
+    <span className="portrait fallback" role="img" aria-label={label + '未拍到'}>
+      <ScanFace />
+    </span>
+  )
+}
+
 export function Phone({ room }: { room: string }) {
   useStayAwake()
   const [enabled, setEnabled] = useState(false)
+  const [{ rest, seconds, hold, autoplay }, setBreak] = useState<Command>({ action: 'countdown' })
   const [sharing, setSharing] = useState(false)
+  const [shareFace, setShareFace] = useState(true)
+  const portraits = useTracker(() => new RoundPortraits())
+  const allowFace = useRef(shareFace)
+  allowFace.current = shareFace
   const [hidden, setHidden] = useState(false)
   const [drill, setDrill] = useState('')
   const [checking, setChecking] = useState(false)
@@ -330,17 +359,27 @@ export function Phone({ room }: { room: string }) {
   const moving = playing || checking
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
-  const active = enabled && !connection && (!done || checking)
+  const active = enabled && !connection && (!done || checking || !!rest)
+  const live = active && (!done || checking)
+  const breaks = !!rest && done && !drill
   const cam = useCamera(
     active,
     (pair, latency) => {
-      link.current?.send({ frame: pair[0], partner: pair[1], latency })
-      setPlayers(pair)
+      if (playing) portraits.current.observe(pair, duo, performance.now())
+      const frame = withoutPhoto(pair[0]),
+        partner = withoutPhoto(pair[1])
+      link.current?.send({ frame, partner, latency })
+      setPlayers([frame, partner])
     },
-    displayMode,
+    checking ? 'solo' : mode,
+    playing,
   )
   useEffect(() => {
     const peer = connect(room, 'answer', setConnection, undefined, (message) => {
+      if (message.action === 'countdown') {
+        setBreak(message)
+        return
+      }
       if (message.mode) setMode(message.mode)
       if (message.scoring) setScoring(message.scoring)
       if (message.action === 'settings') {
@@ -348,6 +387,7 @@ export function Phone({ room }: { room: string }) {
         return
       }
       if (message.action === 'scores' || message.action === 'playing') {
+        if (message.selection) portraits.current = new RoundPortraits()
         setPoints([message.score ?? 0, message.second ?? 0])
         if (message.action === 'scores') return
       }
@@ -366,7 +406,18 @@ export function Phone({ room }: { room: string }) {
       }
       logRound(message)
       setCommand(message)
-      if (message.action === 'done') setPlayers(nobody)
+      if (message.action === 'setup') portraits.current = new RoundPortraits()
+      if (message.action === 'done') {
+        setPlayers(nobody)
+        setBreak({ action: 'countdown', rest: message.rest, seconds: 15 })
+        if (!message.rest) setSharing(false)
+        if (allowFace.current)
+          peer.send({
+            action: 'portraits',
+            song: message.song,
+            photos: portraits.current.results(message.second !== undefined),
+          })
+      }
     })
     link.current = peer
     return () => peer.close()
@@ -396,7 +447,7 @@ export function Phone({ room }: { room: string }) {
     return () => peer.send({ action: 'preview-off' })
   }, [sharing, canPreview])
   useEffect(() => {
-    if (!sharing || !canPreview || hidden) return
+    if (!sharing || !canPreview || hidden || !live) return
     const peer = link.current!
     const video = cam.video.current!
     const canvas = document.createElement('canvas')
@@ -420,22 +471,22 @@ export function Phone({ room }: { room: string }) {
       moving ? 80 : 150,
     )
     return () => clearInterval(timer)
-  }, [sharing, canPreview, hidden, moving, cam.video])
+  }, [sharing, canPreview, hidden, moving, cam.video, live])
   const stop = () => {
     link.current?.close()
     location.replace('/')
   }
   return (
     <main className="center phone">
-      <div className={active ? 'sheet mirror-layout' : 'sheet'}>
+      <div className={live ? 'sheet mirror-layout' : 'sheet'}>
         <button className="circle close" onClick={stop} aria-label="退出配对">
           <X />
         </button>
         <video
           {...cam.videoProps}
-          hidden={!active}
-          className={active ? 'mirror' : 'capture'}
-          aria-hidden={!active}
+          hidden={!live}
+          className={live ? 'mirror' : 'capture'}
+          aria-hidden={!live}
         />
         <section>
           {!active && (!done || connection) && (
@@ -453,22 +504,66 @@ export function Phone({ room }: { room: string }) {
             </>
           )}
           {!connection && !enabled && (
-            <button className="primary" onClick={() => setEnabled(true)}>
-              <Camera /> 开启摄像头
-            </button>
+            <>
+              <label className="face-choice">
+                <input
+                  type="checkbox"
+                  checked={shareFace}
+                  onChange={(e) => setShareFace(e.target.checked)}
+                />
+                结算时把本局头像发到配对大屏
+              </label>
+              <p className="note">每位玩家一张，仅保留到换歌或退出。</p>
+              <button className="primary" onClick={() => setEnabled(true)}>
+                <Camera /> 开启摄像头
+              </button>
+            </>
           )}
           {done && !connection && !drill && (
             <>
               <div className="kicker">{songs.find((track) => track.id === song)?.title}</div>
               {second !== undefined ? (
                 <h2 className="pair-totals">
-                  <span className="p1">P1 {score}</span>
-                  <span className="p2">P2 {second}</span>
+                  <span className="p1">
+                    <Portrait src={portraits.current.results(true)[0]} />
+                    P1 {score}
+                  </span>
+                  <span className="p2">
+                    <Portrait player={2} src={portraits.current.results(true)[1]} />
+                    P2 {second}
+                  </span>
                 </h2>
               ) : (
-                <h2>{score} 分</h2>
+                <h2>
+                  <Portrait src={portraits.current.results(false)[0]} />
+                  {score} 分
+                </h2>
               )}
-              <p>摄像头已关闭，选歌后重新开启。</p>
+              {breaks ? (
+                <div className="break-note">
+                  <b>
+                    {hold ? '连播已暂停' : seconds ? seconds + ' 秒后继续' : '等你入镜'} ·{' '}
+                    {songs.find((t) => t.id === next)?.title}
+                  </b>
+                  <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                  <div className="twins">
+                    <button
+                      className="text"
+                      onClick={() => link.current?.send({ action: hold ? 'unhold' : 'hold' })}
+                    >
+                      {hold ? '恢复连播' : '暂停连播'}
+                    </button>
+                    <button
+                      className="text"
+                      onClick={() => link.current?.send({ action: 'rest-stop' })}
+                    >
+                      关闭镜头
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p>摄像头已关闭，选歌后重新开启。</p>
+              )}
               <div className="twins">
                 <button
                   className="secondary"
@@ -518,12 +613,20 @@ export function Phone({ room }: { room: string }) {
               </button>
             </>
           )}
-          {active && (
+          {live && (
             <>
+              {action === 'ready' && (hold || autoplay) && (
+                <div className="break-note">
+                  <b>
+                    {hold ? '连播已暂停' : seconds ? seconds + ' 秒后开始' : '站入画面后开始倒计时'}
+                  </b>
+                  <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                </div>
+              )}
               {action === 'ready' && (
                 <PlaySettings
                   mode={mode}
-                  detected={cam.status || !solo(players).body ? undefined : duo ? 2 : 1}
+                  detected={cam.status ? undefined : confirmedCount(players, duo)}
                   scoring={scoring}
                   onMode={(mode) => link.current?.send({ action: 'settings', mode })}
                   onScoring={(scoring) => link.current?.send({ action: 'settings', scoring })}
@@ -608,7 +711,7 @@ export function Phone({ room }: { room: string }) {
               </div>
             </>
           )}
-          {active && (
+          {live && (
             <p className="note">
               {!canPreview
                 ? '动作在手机上识别，请保持此页面亮屏。'
@@ -618,11 +721,19 @@ export function Phone({ room }: { room: string }) {
                     ? '大屏已隐藏小窗，画面传输已暂停。'
                     : checking
                       ? '已共享镜像，停止评分时自动关闭。'
-                      : '已向配对大屏共享镜像，本曲结束自动关闭。'}
+                      : '正在共享镜像，曲间休息时暂停传输。'}
             </p>
           )}
           <div className="phone-footer">
-            {!moving && <Diagnostics />}
+            {!moving && (
+              <span
+                onClickCapture={() => {
+                  if (breaks) link.current?.send({ action: 'hold' })
+                }}
+              >
+                <Diagnostics />
+              </span>
+            )}
             {done && !connection && !drill && (
               <button className="text" onClick={() => link.current?.send({ action: 'practice' })}>
                 分段练习

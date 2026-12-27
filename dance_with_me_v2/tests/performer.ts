@@ -69,6 +69,7 @@ export async function scan(track: Track, duo = false) {
       }
     })
   }
+  worker.postMessage({ gpu: false })
   await receive()
   const seats = new Partners()
   const judges = duo ? [new Judge(cues, 'relaxed'), new Judge(cues, 'relaxed')] : [new Judge(cues)]

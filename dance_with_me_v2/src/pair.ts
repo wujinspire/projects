@@ -11,10 +11,17 @@ export type Command = {
   mode?: PlayerMode
   selection?: PlayerMode
   visible?: number
+  captured?: number[]
+  beats?: number
   autoDuo?: boolean
   scoring?: Scoring
   next?: number
   move?: string
+  photos?: string[]
+  seconds?: number
+  autoplay?: boolean
+  rest?: boolean
+  hold?: boolean
 }
 
 export function connect(

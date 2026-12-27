@@ -8,10 +8,17 @@ import { chart, danceAt, target } from '../src/dance'
 import { Judge } from '../src/score'
 
 test('Every entry has distinct audio, artwork and choreography', () => {
-  assert.equal(songs.length, 50)
+  assert.deepEqual(
+    songs.map((s) => s.id),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60],
+  )
+  assert.equal(songs.filter((s) => s.genre.startsWith('K-pop')).length, 10)
+  assert.equal(songs[0].duration, 60)
+  assert.ok(songs.every((s) => s.duration >= 60 && s.duration <= 300))
+  assert.ok(songs.filter((s) => Math.abs(s.duration - 180) <= 30).length > 10)
   for (const resolve of [music, artwork]) {
     const hashes = songs.map((song) => {
-      const file = readFileSync('public' + resolve(song))
+      const file = readFileSync('public' + resolve(song).split('?')[0])
       assert.ok(file.length > 0)
       return createHash('sha256').update(file).digest('hex')
     })

@@ -27,7 +27,15 @@ export function logRound(command: Command) {
   }
   if (action === 'done' && Number.isInteger(score)) {
     const totals = Number.isInteger(second) ? 'P1 ' + score + ' · P2 ' + second : score + ' 分'
-    logEvent(title + ' 结算 · ' + totals)
+    const { captured, beats } = command
+    const coverage =
+      Array.isArray(captured) &&
+      captured.length === (second === undefined ? 1 : 2) &&
+      captured.every(Number.isInteger) &&
+      Number.isInteger(beats)
+        ? ' · 捕捉到动作 ' + captured.map((n, i) => `P${i + 1} ${n}/${beats} 拍`).join(' · ')
+        : ''
+    logEvent(title + ' 结算 · ' + totals + coverage)
   }
 }
 

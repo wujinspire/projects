@@ -7,7 +7,7 @@
     "models": "node scripts/models.mjs",
     "dev": "npm run models && vite",
     "build": "npm run models && tsc --noEmit && vite build",
-    "test": "node --import tsx --test tests/*.test.ts",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "e2e": "playwright test"
   },
   "dependencies": {

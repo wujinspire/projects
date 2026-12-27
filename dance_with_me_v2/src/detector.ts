@@ -19,7 +19,7 @@ async function load(path: string) {
   return response
 }
 
-export async function detector() {
+export async function detector(gpu = false) {
   const files = await FilesetResolver.forVisionTasks('/vision', true)
   const [wasm, model] = await Promise.all([
     load(files.wasmBinaryPath).then((response) => response.blob()),
@@ -29,8 +29,9 @@ export async function detector() {
   // On iOS Chrome, MediaPipe's canvas fallback tries to access document inside the worker.
   const pose = await PoseLandmarker.createFromOptions(files, {
     canvas: new OffscreenCanvas(1, 1),
-    baseOptions: { modelAssetBuffer: new Uint8Array(model) },
-    runningMode: 'IMAGE',
+    baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate: gpu ? 'GPU' : 'CPU' },
+    runningMode: gpu ? 'VIDEO' : 'IMAGE',
+    minPosePresenceConfidence: gpu ? 0.3 : 0.5,
     numPoses: 2,
     minPoseDetectionConfidence: 0.35,
   })
@@ -64,10 +65,28 @@ export async function detector() {
   let pairUntil = 0
   let narrow = false
   let lastFace = -500
+  const lastPortrait = [-Infinity, -Infinity]
+  const portraits = [new OffscreenCanvas(112, 112), new OffscreenCanvas(112, 112)]
   const faces = [empty, empty]
 
+  async function portrait(i: number, x: number, y: number, size: number) {
+    const canvas = portraits[i]
+    const side = canvas.width
+    const ctx = canvas.getContext('2d')!
+    ctx.setTransform(-1, 0, 0, 1, side, 0)
+    ctx.clearRect(0, 0, side, side)
+    ctx.drawImage(crop, x - size / 2, y - size / 2, size, size, 0, 0, side, side)
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.84 })
+    ctx.clearRect(0, 0, side, side)
+    if (blob.type !== 'image/jpeg' || blob.size > 15000) return ''
+    return (
+      'data:image/jpeg;base64,' +
+      btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())))
+    )
+  }
+
   function locate(image: Input, now: number) {
-    return current === 'auto'
+    return !gpu && current === 'auto'
       ? pose.detect(image).landmarks
       : pose.detectForVideo(image, now).landmarks
   }
@@ -77,9 +96,14 @@ export async function detector() {
   }
 
   function detectPair(image: Input, now: number) {
+    const started = performance.now()
     const { width, height } = image
     const found = bodies(image, now)
-    if (found.length === 2) pairUntil = now + rememberMs
+    if (found.length === 2) {
+      pairUntil = now + rememberMs
+      // A side crop changes the video tracker's reference frame. Allow brief self-recovery.
+      if (current === 'duo') nextScan = now + 210
+    }
     if (current === 'solo' || found.length === 2 || now < nextScan) return found
     const extra = []
     for (const left of [true, false]) {
@@ -115,14 +139,16 @@ export async function detector() {
     if (pair.length < 2) narrow = !narrow
     else pairUntil = now + rememberMs
     const recovering = current === 'duo' && found.length === 1 && now < pairUntil
-    nextScan = pair.length === 2 ? now : now + (recovering ? 135 : 260)
+    const delay = recovering ? 135 : current === 'duo' ? 760 : 260
+    nextScan = pair.length === 2 ? now : now + (performance.now() - started) + delay
     return pair
   }
 
-  function detectFaces(image: Input, people: (Candidate | null)[]) {
+  function detectFaces(image: Input, people: (Candidate | null)[], now: number, photos: boolean) {
     const { width, height } = image
-    const full = people.some((person) => !person) ? face!.detect(image).detections : []
-    return people.map((person, i) => {
+    const missing = photos ? people.every((p) => !p) : people.some((p) => !p)
+    const full = missing ? face!.detect(image).detections : []
+    return people.map(async (person, i) => {
       const nose = person?.nose
       if (person && nose && (nose.visibility ?? 0) > 0.45) {
         const size = Math.max(width * person.size * 1.05, height * 0.17)
@@ -138,15 +164,36 @@ export async function detector() {
           192,
           192,
         )
-        return face!
+        const match = face!
           .detect(crop)
           .detections.find((d) => Math.hypot(d.keypoints[2].x - 0.5, d.keypoints[2].y - 0.5) < 0.32)
+        if (!photos || !match || now - lastPortrait[i] < 1800) return { match }
+        const box = match.boundingBox
+        if (!box) return { match }
+        const x = box.originX + box.width * 0.5
+        const y = box.originY + box.height * 0.44
+        const extent = Math.min(1.48 * Math.max(box.width, box.height), 188)
+        const confidence = match.categories[0].score
+        const pixels = (box.width * size) / 192
+        const quality = confidence + Math.min(100, pixels) * 0.001
+        const other = people[1 - i]
+        if (
+          confidence < 0.6 ||
+          pixels < 16 ||
+          Math.min(x, y, 192 - x, 192 - y) < extent * 0.43 ||
+          (other && Math.abs(other.nose.x - nose.x) * width < size * 0.72)
+        )
+          return { match }
+        lastPortrait[i] = now
+        const jpeg = await portrait(i, x, y, extent).catch(() => '')
+        return { match, photo: jpeg ? { jpeg, quality } : undefined }
       }
       const other = people[1 - i]
-      return full.find(({ keypoints }) => {
+      const match = full.find(({ keypoints }) => {
         const x = keypoints[2].x
         return (x > 0.5 ? 0 : 1) === i && (!other || Math.abs(other.nose.x - x) > 0.12)
       })
+      return { match }
     })
   }
 
@@ -154,17 +201,22 @@ export async function detector() {
     image: ImageBitmap,
     now: number,
     mode: PlayerMode,
+    photos = false,
   ): Promise<Players> {
+    const started = performance.now()
     if (mode !== current) {
       current = mode
       narrow = false
       nextScan = 0
-      await pose.setOptions({
-        runningMode: mode === 'auto' ? 'IMAGE' : 'VIDEO',
-        numPoses: mode === 'solo' ? 1 : 2,
-        minPoseDetectionConfidence: mode === 'solo' ? 0.5 : 0.35,
-        minPosePresenceConfidence: mode === 'duo' ? 0.3 : 0.5,
-      })
+      // Rebuilding the GPU graph on the first beat can stall the camera for several seconds.
+      if (!gpu) {
+        await pose.setOptions({
+          runningMode: mode === 'auto' ? 'IMAGE' : 'VIDEO',
+          numPoses: mode === 'solo' ? 1 : 2,
+          minPoseDetectionConfidence: mode === 'solo' ? 0.5 : 0.35,
+          minPosePresenceConfidence: mode === 'duo' ? 0.3 : 0.5,
+        })
+      }
     }
     let view: Input = image
     if (mode !== 'solo' && image.height > image.width * 1.4) {
@@ -177,7 +229,7 @@ export async function detector() {
     }
     let pair = detectPair(view, now)
     if (mode === 'auto' && view !== image && pair.length < 2) {
-      const whole = bodies(image, now)
+      const whole = bodies(image, now + 3)
       if (whole.length >= pair.length) {
         pair = whole
         view = image
@@ -185,10 +237,13 @@ export async function detector() {
     }
     const people = [pair[0] ?? null, pair[1] ?? null]
     if (pair.length === 1 && pair[0].x >= 0.5) people.reverse()
-    if (face && now - lastFace > 280) {
-      lastFace = now
-      const matches = detectFaces(view, people)
-      for (const [i, match] of matches.entries()) {
+    const shots: Frame['portrait'][] = []
+    if (face && now - lastFace > (photos ? 920 : 280)) {
+      const matches = await Promise.all(detectFaces(view, people, now, photos))
+      lastFace = now + (performance.now() - started)
+      for (const [i, result] of matches.entries()) {
+        const { match } = result
+        if ('photo' in result) shots[i] = result.photo
         let facing = false
         if (match) {
           const [l, r, n] = match.keypoints
@@ -206,6 +261,7 @@ export async function detector() {
         face: same && recent.face,
         facing: same && recent.facing,
         faceStatus,
+        portrait: shots[i],
       }
     }) as Players
   }

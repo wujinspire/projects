@@ -8,6 +8,7 @@ export type Frame = {
   facing: boolean
   faceStatus?: 'loading' | 'unavailable'
   x?: number
+  portrait?: { jpeg: string; quality: number }
 }
 export type Players = [Frame, Frame]
 export type PlayerMode = 'auto' | 'solo' | 'duo'
@@ -18,6 +19,7 @@ export const labels = ['左臂', '右臂', '左腿', '右腿', '躯干']
 export const weights = [30, 30, 15, 15, 10]
 export const empty: Frame = { body: null, face: false, facing: false }
 export const nobody: Players = [empty, empty]
+export const signalTimeoutMs = 1500
 export const windowSec = 0.34
 // Keep boundary samples inclusive despite floating-point error in latency compensation.
 const windowLimit = windowSec + 1e-9
@@ -52,6 +54,34 @@ export function readBody(landmarks: Mark[], width: number, height: number): Body
   const size = dist(hip, neck)
   if (neck.v < 0.5 || !Number.isFinite(size) || size < Math.min(width, height) * 0.07) return null
   if (hip.v < 0.5 && !(tracked(body.leftArm, size) && tracked(body.rightArm, size))) return null
+  if (landmarks.length >= 33) {
+    const palm = (side: number) => {
+      const wrist = read(15 + side)
+      if ((wrist.x - neck.x) * (side ? 1 : -1) < size * 0.08) return 0
+      const pinky = read(17 + side)
+      const index = read(19 + side)
+      const thumb = read(21 + side)
+      if ([wrist, pinky, index, thumb].some((p) => p.v < 0.8)) return 0
+      const x = (index.x + pinky.x) / 2 - wrist.x
+      const y = (index.y + pinky.y) / 2 - wrist.y
+      // In mirror coordinates an open palm has its thumb towards the body's midline.
+      const cross = (p: Point) => (x * (p.y - pinky.y) - y * (p.x - pinky.x)) * (side ? -1 : 1)
+      const area = cross(index)
+      if (
+        Math.abs(area) < Math.max(10, size * size * 0.0025) ||
+        cross(thumb) * Math.sign(area) < Math.abs(area) * 0.45
+      )
+        return 0
+      return Math.sign(area)
+    }
+    const toe = (side: number) => {
+      const heel = read(29 + side)
+      const tip = read(31 + side)
+      if (Math.min(heel.v, tip.v) < 0.75 || dist(heel, tip) < size * 0.16) return 0
+      return (tip.y - heel.y) / size
+    }
+    return { ...body, palms: [palm(0), palm(1)], toes: [toe(0), toe(1)] }
+  }
   return body
 }
 
@@ -97,6 +127,8 @@ export function reviewPose(body: Body, goal: Pose): Pose {
   const tilt = Math.atan2(neck.x - hip.x, hip.y - neck.y)
   const shoulder = project(neck)
   return {
+    palms: body.palms,
+    toes: body.toes,
     leftArm: limb(body.leftArm),
     rightArm: limb(body.rightArm),
     leftLeg: limb(body.leftLeg),
@@ -147,18 +179,44 @@ function limbScore(user: Limb, goal: Limb, leg: boolean, size: number, relaxed: 
   return 1 - clamp((error - 0.16) / tolerance)
 }
 
+function detailHint(user: Body, goal: Body, part: number) {
+  const side = part % 2
+  const detail = (goal as Pose).details?.[side ? 'right' : 'left']
+  if (!detail) return ''
+  if (part < 2) {
+    const { hand, roll } = detail.glove
+    if ((hand === 'palm' || hand === 'back') && (user.palms?.[side] ?? 0) * roll < 0)
+      return (side ? '右手' : '左手') + (roll > 0 ? '掌心向前' : '手背向前')
+  } else {
+    const { pitch } = detail.shoe
+    const measured = user.toes?.[side] ?? 0
+    if (Math.abs(pitch) > 0.32 && measured * Math.sign(pitch) < -0.1)
+      return (side ? '右脚' : '左脚') + (pitch > 0 ? '绷脚尖' : '勾脚尖')
+  }
+  return ''
+}
+
 export function compare(user: Body, goal: Body, scoring: Scoring = 'strict') {
   const [hip, neck] = torso(user)
   const size = dist(hip, neck)
   const relaxed = scoring === 'relaxed'
   const scores = parts.map((part, i) => limbScore(user[part], goal[part], i > 1, size, relaxed))
+  if (!relaxed && (user.palms || user.toes)) {
+    for (let i = 0; i < 4; i++) if (detailHint(user, goal, i)) scores[i] *= i < 2 ? 0.88 : 0.8
+  }
+  if (tracked(user.leftLeg, size) && tracked(user.rightLeg, size)) {
+    const lift = (body: Body) => (body.leftLeg[2].y - body.rightLeg[2].y) / dist(...torso(body))
+    const difference = Math.abs(lift(user) - lift(goal))
+    const loss = clamp((difference - (relaxed ? 0.26 : 0.14)) / 0.64)
+    for (const i of [2, 3]) scores[i] *= 1 - loss * (relaxed ? 0.21 : 0.42)
+  }
   const lean = gap(angle(hip, neck), angle(...torso(goal)))
   const alignment = 1 - clamp(relaxed ? (lean - 0.17) / 0.68 : (lean - 0.085) / 0.45)
   scores.push(visibleTorso(user) ? alignment : 0)
   return scores
 }
 
-function adjustment(user: Body, goal: Body, index: number) {
+function adjustment(user: Body, goal: Body, index: number, relaxed: boolean) {
   if (index === 4) {
     const lean = angle(...torso(goal)) - angle(...torso(user))
     return lean < 0 ? '身体向左倾一点' : '身体向右倾一点'
@@ -166,6 +224,8 @@ function adjustment(user: Body, goal: Body, index: number) {
   const limb = parts[index]
   const label = labels[index]
   if (!tracked(user[limb], dist(...torso(user)))) return '让' + label + '完整入镜'
+  const detail = !relaxed && detailHint(user, goal, index)
+  if (detail) return detail
   const [a, b] = directions(user[limb])
   const [c, d] = directions(goal[limb])
   const bend = gap(a, b) - gap(c, d)
@@ -190,7 +250,7 @@ function movement(previous: Body, user: Body, from: Body, to: Body) {
     for (const [i, angle] of goal.entries()) {
       const change = gap(start[i], angle)
       const closer = gap(before[i], angle) - gap(after[i], angle)
-      expected += change
+      expected += Math.max(0, change - 0.12)
       progress += clamp(closer - 0.12, 0, change)
     }
   }
@@ -212,11 +272,54 @@ export type Hit = {
 const grade = (value: number) =>
   value >= 90 ? 'PERFECT' : value >= 74 ? 'GREAT' : value >= 52 ? 'GOOD' : 'MISS'
 
+// Only weigh a movement path if the camera saw enough of the approach to this beat.
+class Approach {
+  private samples = 0
+  private ground = -Infinity
+  private highest = 0
+  private narrowest = Infinity
+  private last = -Infinity
+
+  observe(body: Body, cue: Cue, delta: number) {
+    const { foot } = cue
+    const spin = foot === 'spin'
+    const turn = foot === 'turn'
+    if (!turn && !spin && foot !== 'jump' && foot !== 'skip') return
+    if (delta < -cue.span * cue.period * 0.85 || !visibleTorso(body)) return
+    const size = dist(...torso(body))
+    if (size < 1) return
+    if (delta - this.last > 0.28) {
+      this.samples = 0
+      this.ground = -Infinity
+    }
+    this.last = delta
+    if (spin || turn) {
+      const width = (body.rightArm[0].x - body.leftArm[0].x) / size
+      this.narrowest = Math.min(this.narrowest, width)
+      this.samples++
+      if (this.samples >= 5 && this.narrowest > 0.42)
+        return spin ? '收臂转一圈再定格' : '肩膀和脚尖一起转向侧面'
+    } else if (visible(body.leftLeg) && visible(body.rightLeg)) {
+      const low = Math.max(body.leftLeg[2].y, body.rightLeg[2].y)
+      if (delta < -0.22) {
+        this.ground = Math.max(this.ground, low)
+        this.samples++
+      }
+      if (delta >= -windowLimit && this.samples >= 3) {
+        this.highest = Math.max(this.highest, (this.ground - low) / size)
+        if (this.highest < (foot === 'jump' ? 0.14 : 0.07))
+          return foot === 'jump' ? '先屈膝，再双脚轻跳' : '左右换脚轻跳'
+      }
+    }
+  }
+}
+
 export class Judge {
   readonly cues: Cue[]
   readonly hits: Hit[] = []
   private best: Hit | null = null
   private previous: Body | null = null
+  private approach = new Approach()
   private bestBody: Body | null = null
   private sum = 0
   combo = 0
@@ -238,8 +341,10 @@ export class Judge {
     this.advance(adjusted)
     const index = this.hits.length
     const cue = this.cues[index]
-    if (!body || !cue || adjusted < cue.time - windowLimit) return
+    if (!body || !cue) return
     const delta = adjusted - cue.time
+    const missingAction = this.approach.observe(body, cue, delta)
+    if (adjusted < cue.time - windowLimit) return
     const relaxed = this.scoring === 'relaxed'
     const values = compare(body, cue.pose, this.scoring)
     const shape = values.reduce((total, v, i) => total + v * weights[i], 0)
@@ -249,20 +354,23 @@ export class Judge {
       : 1 - 0.45 * clamp((offset - 0.085) / 0.215)
     const last = this.cues[index - 1]
     let motion = 1
+    // A late hold on a syncopated beat can fall inside the next beat's early window.
+    if (last && delta < 0 && compare(body, last.pose).every((v) => v === 1)) return
     if (this.previous && last && last.step !== cue.step) {
       motion = movement(this.previous, body, last.pose, cue.pose)
       if (relaxed) motion = clamp(motion * 1.45)
     }
+    if (missingAction) motion *= relaxed ? 0.89 : 0.66
     const score = Math.round(shape * rhythm * motion)
     if (this.best && score < this.best.score) return
     if (this.best?.score === score && Math.abs(delta) >= Math.abs(this.best.delta)) return
     let hint = guidance(body)
     if (!hint && score < 90) {
-      if (motion < Math.min(rhythm, shape / 100)) hint = '换个动作，跟上节奏'
+      if (motion < Math.min(rhythm, shape / 100)) hint = missingAction || '换个动作，跟上节奏'
       else if (rhythm < shape / 100) hint = delta > 0 ? '再早一点' : '再慢一点'
       else {
         const losses = values.map((value, i) => (1 - value) * weights[i])
-        hint = adjustment(body, cue.pose, losses.indexOf(Math.max(...losses)))
+        hint = adjustment(body, cue.pose, losses.indexOf(Math.max(...losses)), relaxed)
       }
     }
     this.bestBody = body
@@ -300,6 +408,7 @@ export class Judge {
       this.combo = hit.score >= 52 ? this.combo + 1 : 0
       this.longest = Math.max(this.longest, this.combo)
       this.previous = this.bestBody
+      this.approach = new Approach()
       this.bestBody = null
       this.best = null
     }
