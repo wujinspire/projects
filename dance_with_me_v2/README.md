@@ -1,6 +1,6 @@
 # Dance With Me 2
 
-[打开游戏](https://dance-with-me-v2.vercel.app) · 50 首器乐舞曲 · 67 分 06 秒 · 5 个舞台
+[打开游戏](https://opendance.vercel.app/) · 50 首器乐舞曲 · 67 分 06 秒 · 5 个舞台
 
 这是独立的 V2。它使用自己的曲库、角色、动作和计分逻辑，与相邻的 V1 项目分开部署。
 第一首 **Sunset Rush** 长 90 秒，112 BPM，含 78 个评分动作。
@@ -66,7 +66,7 @@
 歌曲卡片显示两档中的最高分。
 「下一首」在当前列表内循环。用手机选择列表外的舞曲时，会自动回到全部舞曲。
 选曲后复制地址，就可以在另一台设备直接打开这首歌，例如
-[Beat Box](https://dance-with-me-v2.vercel.app/?song=5)。
+[Beat Box](https://opendance.vercel.app/?song=5)。
 
 ## 诊断记录
 
@@ -132,7 +132,7 @@ npm test
 E2E_CATALOG=1 E2E_FULL=1 E2E_MOTION=1 npm run e2e
 E2E_MOTION=all npm run e2e -- --grep 'Vision scan'
 E2E_MOTION=duo npm run e2e -- --grep 'Vision scan'
-E2E_URL=https://dance-with-me-v2.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
+E2E_URL=https://opendance.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 ```
 
 - 单元测试覆盖 50 首曲子的 3,428 个目标，检查画面、评分、静止、延迟、抖动和配对。
@@ -154,9 +154,11 @@ E2E_URL=https://dance-with-me-v2.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 器乐由 Sound 生成，分轨试听和测量后转为 MP3，播放时按整曲响度调节增益。
 未使用第三方商业录音，未核实这些生成曲目属于公版或 CC0。
 [曲目封面和舞台](public/art)来自 ImageGen，领舞由 Canvas 2D 实时绘制。
-[软件与字体许可](https://dance-with-me-v2.vercel.app/vision/credits.txt)随构建发布。
+[软件与字体许可](https://opendance.vercel.app/vision/credits.txt)随构建发布。
 
-Vercel 使用单独的 `dance-with-me-v2` 项目，在本目录执行以下命令。
+新地址和[原地址](https://dance-with-me-v2.vercel.app/)都指向 Vercel 的
+`dance-with-me-v2` 正式部署。收藏、个人最佳和诊断记录按域名分别保存。
+在本目录执行以下命令即可更新两个地址。
 `.studio/` 的原始音频和本地测试素材不会进入部署。
 
 ```sh
