@@ -7,7 +7,13 @@ const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: true })
 
 async function finish(page: Page) {
-  await page.locator('audio').evaluate((a: HTMLAudioElement) => {
+  const audio = page.locator('audio')
+  await expect
+    .poll(() =>
+      audio.evaluate((a: HTMLAudioElement) => Number.isFinite(a.duration) && a.currentTime > 0),
+    )
+    .toBe(true)
+  await audio.evaluate((a: HTMLAudioElement) => {
     a.currentTime = a.duration - 0.55
   })
   await expect(page.locator('.game.result')).toBeVisible()
@@ -73,6 +79,7 @@ test('Phone starts and chains hands-free, with the private portrait kept on that
   await expect(page.locator('.game.playing')).toBeVisible()
   await expect(phone.locator('img.portrait')).toHaveCount(0)
   await expect(page.locator('.total')).toHaveCount(1)
+  await expect(page.locator('.total')).not.toHaveText('00000')
   expect(photoUpload).toBe(false)
   for (const tab of [phone, page]) {
     expect(await tab.evaluate(() => JSON.stringify(localStorage))).not.toContain('data:image/')
@@ -109,10 +116,12 @@ test('Gestures cannot interrupt a song, held final pose cannot restart, X then w
       const empty = { body: null, face: false, facing: false }
       class PoseStream {
         onmessage!: (event: { data: unknown }) => void
-        constructor() {
-          setTimeout(() => this.onmessage({ data: 'ready' }), 50)
-        }
-        postMessage({ image, time }: { image: ImageBitmap; time: number }) {
+        postMessage(data: { gpu: boolean } | { image: ImageBitmap; time: number }) {
+          if ('gpu' in data) {
+            setTimeout(() => this.onmessage({ data: 'ready' }), 50)
+            return
+          }
+          const { image, time } = data
           image.close()
           const action = document.body.dataset.gesture as keyof typeof poses
           const body = structuredClone(poses[action] ?? poses.open)
