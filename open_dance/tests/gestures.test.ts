@@ -47,6 +47,19 @@ test('Either player and either waving direction skip once, small and single swee
     }
 })
 
+test('Wrist jitter with both hands near or above the shoulders cannot skip the opening', () => {
+  for (const duo of [false, true]) {
+    const gestures = new BreakGestures()
+    for (const [i, x] of [0, 96, 0, 0, 0, 96, 0].entries()) {
+      const frame = hand(x, false)
+      const other = frame.body!.rightArm
+      other[2].y = other[0].y - 9
+      const pair: Players = duo ? [{ ...empty, body: target('raise') }, frame] : [frame, empty]
+      assert.equal(gestures.observe(pair, duo, 100 + i * 90), undefined)
+    }
+  }
+})
+
 test('Separate wrist detections during setup cannot combine into a skip', () => {
   for (const interruption of ['open', 'raise', 'cross', 'missing', 'duo'] as const) {
     const gestures = new BreakGestures()

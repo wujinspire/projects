@@ -17,7 +17,7 @@ export type Footwork =
   | 'flick'
   | 'mambo'
   | 'arabesque'
-export type Hand = 'palm' | 'back' | 'point' | 'fist' | 'heart'
+export type Hand = 'palm' | 'back' | 'point' | 'fist' | 'heart' | 'clap'
 export type Groove = Exclude<keyof typeof motion, 'pivot'>
 
 // Angles start at the hip and increase outwards. The first pair leads on the named side.
@@ -35,7 +35,7 @@ type Move = readonly [
 export const moves = {
   rest: ['准备', [14, 7, 14, 7], 0, 0, 6, 'plant', 'back', '放松双肩，膝盖微屈'],
   raise: ['举手开场', [156, 174, 156, 174], 0, 0, 0, 'plant', 'palm', '双手向上，掌心朝前'],
-  open: ['双臂平展', [90, 90, 90, 90], 0, 0, 12, 'plant', 'palm', '掌心朝前，与肩同高'],
+  open: ['双臂平展', [90, 90, 90, 90], 0, 0, 12, 'plant', 'palm', '四指并拢，掌心朝前'],
   star: ['双臂高举', [135, 142, 135, 142], 0, 0, 0, 'plant', 'back', '手背向前，手臂打开'],
   up: ['向上推', [128, 174, 128, 174], 0, 0, 3, 'plant', 'palm', '小臂向上，亮出掌心'],
   flex: ['屈肘亮相', [92, 170, 92, 170], 0, 0, 18, 'plant', 'fist', '握拳，双肘与肩齐平'],
@@ -43,10 +43,11 @@ export const moves = {
   low: ['半蹲收拳', [74, 196, 74, 196], 0, 0, 43, 'plant', 'fist', '重心下沉，拳收肩前'],
   wing: ['展翅下压', [86, 8, 86, 8], 0, 0, 20, 'plant', 'back', '抬肘，手背朝前'],
   cross: ['胸前交叉', [-14, -139, -14, -120], 0, 0, 14, 'plant', 'back', '双腕交叉，手背朝前'],
+  clap: ['胸前合掌', [22, -120, 22, -120], 0, 0, 21, 'plant', 'clap', '掌心相对，合拍时并拢'],
   crown: ['头顶抱圆', [144, 216, 144, 216], 0, 0, 0, 'plant', 'heart', '指尖相对，双肘撑开'],
   jump: ['开合跳', [115, 118, 115, 118], 0, 0, 0, 'jump', 'palm', '微蹲起跳，落地屈膝'],
   pop: ['双肩弹起', [38, 162, 38, 162], 0, 0, 10, 'plant', 'heart', '抬肩，双手在脸侧比心'],
-  fan: ['翻掌开花', [-9, 161, -9, 161], 0, 0, 9, 'plant', 'palm', '双肘内收，在脸侧翻掌'],
+  fan: ['翻掌开花', [-9, 161, -9, 161], 0, 0, 9, 'plant', 'palm', '脸侧翻掌，手指张开'],
   reach: ['侧伸', [93, 95, 42, -53], 43, 12, 25, 'lunge', 'palm', '迈开一步，伸直的手掌心朝前'],
   disco: ['斜上指', [140, 145, 48, -47], -25, -9, 12, 'tap', 'point', '同侧手指天，脚尖点地'],
   wave: ['举手摆胯', [98, 173, 43, -45], 36, 11, 19, 'lunge', 'back', '提腕，髋部向外送'],

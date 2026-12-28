@@ -5,16 +5,17 @@ import { clamp } from './rig'
 import { visible, visibleTorso } from './score'
 
 type Pen = CanvasRenderingContext2D
-export type Palette = [string, string, string, string]
+export const coachWidth = 708
+export type Palette = [main: string, shade: string, light: string, accent: string, sleeve?: string]
 const ink = '#16112e'
 const ivory = '#fff9e9'
 const aqua = '#55fff8'
 const palettes: Palette[] = [
-  ['#ffcc16', '#f67b02', '#fff58b', '#f44a2e'],
+  ['#ffcc16', '#f67b02', '#fff58b', '#f44a2e', '#ff9e62'],
   ['#46f6dc', '#0997b8', '#dafffc', '#ff5093'],
   ['#ff618a', '#bc206b', '#ffd7bc', '#a17fff'],
   ['#ba91ff', '#6135d6', '#f9deff', '#00cbbd'],
-  ['#bdfb4a', '#609f0d', '#f4ffab', '#ff7822'],
+  ['#3ddfb8', '#609f0d', '#f4ffab', '#ff7822'],
 ]
 
 const shapes = new Map<string, Path2D>()
@@ -178,7 +179,7 @@ function sleeve(
   forearm: boolean,
   glove?: Glove,
 ) {
-  const [main, shade, light] = palette
+  const [shell, shade, light, , main = shell] = palette
   if (!forearm) {
     ellipse(c, elbow.x, elbow.y, 24, 24, shade)
     segment(c, shoulder, elbow, 77)
@@ -208,64 +209,54 @@ function sleeve(
 }
 
 function drawHand(c: Pen, [main, , , accent]: Palette, glove?: Glove) {
-  const { grip = 0, relax = 0, point = 0, heart = 0, roll = 1 } = glove ?? {}
+  const { grip = 0, relax = 0, point = 0, heart = 0, roll = 1, join = 0, splay = 0 } = glove ?? {}
   const face = Math.sin(roll * Math.PI * 0.5)
   const edge = Math.cos(roll * Math.PI * 0.5)
-  const width = 14 - 6 * edge + grip * 2
-  c.rotate((glove?.bend ?? 0) * face)
+  const width = 16 - 7 * edge + grip
+  const tuck = grip - heart
+  const thumb = 15 + 12 * splay - 11 * tuck - 8 * heart
+  const thumbX = thumb * face - edge * (6 + 5 * tuck - 7 * join)
+  const thumbY = 27 - 6 * splay + 3 * heart - 6 * tuck
+  c.rotate((glove?.bend ?? 0) * face + 0.615 * join)
   c.scale(1, Math.cos(glove?.flex ?? 0))
 
-  function digit(x: number, y: number, endX: number, endY: number, size: number, arc = 0) {
+  // Ink the outside of the glove once, then fill the padding across all four fingers.
+  for (const border of [3.4, 0]) {
+    c.fillStyle = c.strokeStyle = border ? ink : ivory
     c.beginPath()
-    c.moveTo(x, y)
-    c.quadraticCurveTo((x + endX) / 2 + arc, (y + endY) / 2, endX, endY)
-    c.strokeStyle = ink
-    c.lineWidth = size + 3.2
-    c.stroke()
-    c.strokeStyle = ivory
-    c.lineWidth = size
+    c.roundRect(-width - border / 2, -5, width * 2 + border, 30 + 5 * grip + border / 2, 10)
+    c.fill()
+    for (let i = 0; i < 4; i++) {
+      const x = (10 - i * 6.6) * face
+      const curl = i ? grip : grip - point - heart
+      const reach = [39, 42, 39, 34][i] - relax * (3 + i)
+      const pinch = i === 0 ? heart * 5 : 0
+      const endX = x + ((4.8 - i * 3.5) * splay + pinch) * face - edge * (3 * relax + 6 * curl)
+      c.beginPath()
+      c.moveTo(x, 16)
+      c.lineTo(endX, reach * (1 - curl) + 25 * curl - pinch)
+      c.lineWidth = (i === 3 ? 10 : 12) + border
+      c.stroke()
+    }
+    c.beginPath()
+    c.moveTo(8 * face, 8)
+    c.quadraticCurveTo((15 + 8 * heart) * face, 16, thumbX, thumbY)
+    c.lineWidth = 12 + border
     c.stroke()
   }
-
-  c.beginPath()
-  c.roundRect(-width, -5, width * 2, 28 + 6 * grip, 6)
-  c.fillStyle = ivory
-  c.fill()
-  c.strokeStyle = ink
-  c.lineWidth = 3
-  c.stroke()
-  for (let i = 3; i >= 0; i--) {
-    const x = (10 - i * 6.6) * face
-    const curl = i ? grip : grip - point - heart
-    const reach = [40, 43, 40, 34][i] - relax * (3 + i)
-    const spread = (3 - i * 2.2) * (1 - grip - relax)
-    const pinch = i === 0 ? heart * 5 : 0
-    const endX = x + (spread + pinch) * face - edge * (3 * relax + 6 * curl)
-    const endY = reach * (1 - curl) + 25 * curl - pinch
-    digit(x, 18, endX, endY, i === 3 ? 6 : 7)
-  }
-  const tuck = grip - heart
-  const thumb = 24 - 9 * relax - 20 * tuck - 17 * heart
-  digit(
-    9 * face,
-    8,
-    thumb * face - edge * (6 + 5 * tuck),
-    21 + 6 * relax + 9 * heart,
-    8,
-    (3 + 10 * heart) * face,
-  )
-  c.beginPath()
-  c.roundRect(1 - width, 0, width * 2 - 2, 22 - 12 * grip * Math.max(0, face), 4)
-  c.fillStyle = ivory
-  c.fill()
   if (face < 0) {
     c.save()
     c.scale(-face, 1)
     path(c, 'M-11 7L-7 3H7L11 7V16L5 20H-5L-11 16Z', '#403764', 2)
     path(c, 'M-3 6H4L1 10H4L-3 17L-1 12H-5Z', accent)
     c.restore()
-  } else if (grip < 1) {
-    ellipse(c, 0, 10, 4 * face * (1 - grip), 4 * (1 - grip), main)
+  } else {
+    const radius = 4.5 * (1 - grip)
+    ellipse(c, 0, 11, radius * face, radius, main)
+    c.save()
+    c.globalAlpha *= grip * face
+    path(c, 'M-12 22Q-9 25 5 22L12 14', 'transparent', 2, '#c4b1cb')
+    c.restore()
   }
   if (heart > 0) {
     c.translate(12 * face, 47)

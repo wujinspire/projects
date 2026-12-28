@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { chart } from '../src/dance'
+import { pastWindow } from '../src/score'
 import songs from '../src/tracks.json' with { type: 'json' }
 
 const button = (page: Page, name: string | RegExp) =>
@@ -217,20 +218,30 @@ async function stallSong(page: Page, delay = 0) {
   }
 }
 
+async function stalledCombo(page: Page) {
+  await expect(page.getByText('音乐缓冲中…')).toBeVisible()
+  // Browsers stop at different decoder boundaries for the same partial response.
+  const time = await currentTime(page)
+  const count = chart(songs[0]).filter((cue) => pastWindow(time, cue)).length
+  expect(count).toBeGreaterThanOrEqual(2)
+  return count
+}
+
 test('A stalled song resumes at the same beat with its score intact', async ({ page }) => {
   const reconnect = await stallSong(page)
   await button(page, '开始跳舞').click()
   await button(page, '模拟跟跳').click()
   await expectScore(page)
   const score = page.locator('.total')
-  await expect(page.getByText('2 连击')).toBeVisible()
+  const count = await stalledCombo(page)
+  await expect(page.getByText(count + ' 连击')).toBeVisible()
   const points = await score.innerText()
   await expect(page.getByRole('alert')).toContainText('音乐加载中断')
   const before = await currentTime(page)
   expect(before).toBeGreaterThan(5)
   await reconnect()
   await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 0.1)
-  await expect(page.getByText('3 连击')).toBeVisible()
+  await expect(page.getByText(count + 1 + ' 连击')).toBeVisible()
   expect(Number(await score.innerText())).toBeGreaterThan(Number(points))
 })
 
@@ -241,18 +252,19 @@ test('Both scores and combos survive a slow music reconnect', async ({ page }) =
   await button(page, '双人模拟').click()
   const scores = page.locator('.player-score .total')
   const combos = page.locator('.player-line strong')
-  await expect(page.getByText('音乐缓冲中…')).toBeVisible()
-  await expect(combos).toHaveText(['2 连击', '2 连击'])
+  const count = await stalledCombo(page)
+  const streaks = [count + ' 连击', count + ' 连击']
+  await expect(combos).toHaveText(streaks)
   const points = await scores.allInnerTexts()
   await expect(page.getByRole('alert')).toContainText('音乐加载中断')
   const before = await currentTime(page)
   await reconnect()
   await expect(page.getByText('音乐缓冲中…')).toBeVisible()
   await expect(scores).toHaveText(points)
-  await expect(combos).toHaveText(['2 连击', '2 连击'])
+  await expect(combos).toHaveText(streaks)
   await expect(page.getByText('音乐缓冲中…')).toHaveCount(0)
   await expect.poll(() => currentTime(page)).toBeGreaterThan(before + 0.1)
-  await expect(combos.first()).toHaveText('4 连击')
+  await expect(combos).toHaveText([count + 2 + ' 连击', count + 2 + ' 连击'])
   const after = await scores.allInnerTexts()
   expect(after).toHaveLength(2)
   expect(after.every((score, i) => Number(score) > Number(points[i]))).toBe(true)

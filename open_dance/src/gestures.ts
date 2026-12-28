@@ -113,22 +113,25 @@ export class BreakGestures {
         continue
       }
       const { dx, dy, size } = torso(body)
-      for (const [j, arm] of [body.leftArm, body.rightArm].entries()) {
+      const arms = [body.leftArm, body.rightArm]
+      const heights = arms.map(
+        ([shoulder, , hand]) => (shoulder.x - hand.x) * dx + (shoulder.y - hand.y) * dy,
+      )
+      for (const [j, arm] of arms.entries()) {
         const wave = this.arms[i * 2 + j]
         const [shoulder, elbow, hand] = arm
-        const horizontal = hand.x - shoulder.x
-        const vertical = hand.y - shoulder.y
-        // Project onto the dancer's axes, so camera roll and stepping sideways cancel out.
+        // A wave uses one raised hand. Two lifted wrists can jitter while preparing to start.
         if (
           size < 1 ||
           !visible(arm) ||
-          horizontal * dx + vertical * dy > -0.15 * size * size ||
+          heights[j] < 0.15 * size * size ||
+          (visible(arms[1 - j]) && heights[1 - j] >= 0) ||
           hand.y > elbow.y - 0.12 * size
         ) {
           wave.clear()
           continue
         }
-        const x = (horizontal * dy - vertical * dx) / (size * size)
+        const x = ((hand.x - shoulder.x) * dy - (hand.y - shoulder.y) * dx) / (size * size)
         if (wave.observe(x, now)) next = true
       }
     }

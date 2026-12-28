@@ -12,9 +12,11 @@ export type Glove = {
   bend: number
   flex: number
   relax: number
+  splay: number
   grip: number
   point: number
   heart: number
+  join: number
 }
 type Passage = {
   prior: MoveSpec
@@ -195,6 +197,12 @@ function mixAxes(x: Joint, y: Joint, angle: number) {
 }
 
 const crossDepth = (s: number) => (s < 0 ? 0.64 : 1.1)
+const spreadHands = new Set(['fan', 'raise', 'jump', 'star', 'up'])
+const wristAngles: Partial<Record<MoveSpec['key'], [bend: number, flex: number]>> = {
+  clap: [-13, -34],
+  fan: [12, -27],
+  vogue: [-14, 39],
+}
 
 function arms(step: MoveSpec, s: number) {
   const { arms, foot, side, key } = step
@@ -203,13 +211,17 @@ function arms(step: MoveSpec, s: number) {
   const angle = arms[i]
   const forearm = arms[i + 1]
   const hand = step.hand === 'point' && forearm < 0 ? 'fist' : step.hand
-  const wrist = key === 'vogue' ? -14 : key === 'fan' ? 12 : hand === 'heart' ? 8 : 0
-  const extendWrist = key === 'fan' || (key === 'cross' && s < 0)
-  const wristFlex = key === 'vogue' ? 39 : extendWrist ? -27 : 0
+  const clap = key === 'clap'
+  const angles = wristAngles[key]
+  const wrist = angles?.[0] ?? (hand === 'heart' ? 8 : 0)
+  const wristFlex = angles?.[1] ?? (key === 'cross' && s < 0 ? -27 : 0)
   let reach = foot === 'turn' ? 0.94 : forearm < 0 || forearm > 180 ? 0.35 : 0.08
   if (key === 'cross') reach = s < 0 ? 0.26 : 0.68
   if (key === 'fan') reach = 0.58
-  const depth = key === 'cross' ? crossDepth(s) : angle < 0 ? 0.91 : reach * 0.54
+  if (clap) reach = 0.42
+  let depth = angle < 0 ? 0.91 : reach * 0.54
+  if (key === 'cross') depth = crossDepth(s)
+  if (clap) depth = 0.46
   const delta = (forearm - angle) * rad
   const along = Math.cos(reach) * Math.cos(delta)
   const forward = Math.sin(reach)
@@ -227,10 +239,12 @@ function arms(step: MoveSpec, s: number) {
   // With a nearly straight arm we can turn the elbow to present either side of the hand.
   const extended = flex < 18 * rad && (hand === 'palm' || hand === 'back')
   const back = extended ? hand === 'back' : hinge + front > Math.PI / 2
-  const roll = key === 'rest' ? -0.4 : back ? -1 : 1
-  const twist = front - (1 - roll) * Math.PI * 0.5
+  const roll = key === 'rest' ? -0.4 : clap ? 0 : back ? -1 : 1
+  // Turn both palms inward until the padded fingertips meet.
+  const twist = clap ? -2.414 : front - (1 - roll) * Math.PI * 0.5
   const swivel = extended ? clamp(hinge, -twist - 1.45, -twist + 1.45) : hinge
-  return { angle, flex, swivel, depth, wrist, wristFlex, roll, twist, hand }
+  const splay = spreadHands.has(key) ? 1 : key === 'wave' && s === lead ? 0.68 : 0
+  return { angle, flex, swivel, depth, wrist, wristFlex, roll, twist, hand, splay }
 }
 
 function arm(
@@ -254,8 +268,9 @@ function arm(
   const later = arms(passage.later, s)
   const swing = arc(u)
   const flick = passage.pop ? swing * Math.sin(2 * Math.PI * u) : 0
-  const early = phase(u - flick * 0.031, s === lead ? 0.086 : 0.04)
-  const late = phase(u - flick * 0.026, s === lead ? -0.045 : -0.09)
+  const joining = from.key === 'clap' || to.key === 'clap'
+  const early = joining ? u : phase(u - flick * 0.031, s === lead ? 0.086 : 0.04)
+  const late = joining ? u : phase(u - flick * 0.026, s === lead ? -0.045 : -0.09)
   const curve = (name: Exclude<keyof typeof a, 'hand'>, time: number) =>
     flow(passage, time, prior[name], a[name], b[name], later[name])
   const channel = s === lead ? 6 : 8
@@ -266,7 +281,7 @@ function arm(
   const ready = from.key === 'rest' && to.key === 'rest' && s === lead
   const rope = from.foot === 'skip' || to.foot === 'skip'
   const winding = rope ? arc(phase(u, 0.16)) : 0
-  const flourishUp = ready ? 29 : point ? -13 : frame ? 18 : 0
+  const flourishUp = joining ? 23 : ready ? 29 : point ? -13 : frame ? 18 : 0
   const fan = from.key === 'fan' || to.key === 'fan'
   const crossing = from.key === 'cross' || to.key === 'cross'
   const spread = crossing ? swing / (0.32 + 0.68 * swing) : 0
@@ -303,7 +318,9 @@ function arm(
   const along = clamp(dot(axis(hip, palm), thigh) / legBone ** 2)
   const nearLeg = 1 - ramp(norm(axis(add(hip, thigh, along), palm)), 8, 132)
   const avoid = 1 - cross ** 3
-  const lateral = (nearHead * 0.6 + besideEar * 0.55) * avoid + nearLeg * 0.3
+  // Separate the gloves before the forearms turn out of a clap.
+  const separate = joining ? (0.55 * swing) / (0.16 + 0.84 * swing) : 0
+  const lateral = (nearHead * 0.6 + besideEar * 0.55) * avoid + nearLeg * 0.3 + separate
   const outward = add(lowerArm, out, s * lateral)
   if (s < 0) outward.y -= 2.52 * spread * (1 - spread) * Math.max(0, radial.y) ** 2
   const over = spread * (s > 0 ? 1.4 : 0.9) + nearLeg * 0.66
@@ -323,9 +340,11 @@ function arm(
     bend: rad * clamp(curve('wrist', late) + 10 * flick, -16, 16),
     flex: rad * curve('wristFlex', late) + flourish,
     relax: lerp(Number(from.key === 'rest'), Number(to.key === 'rest'), release) * (1 - fold),
+    splay: lerp(a.splay, b.splay, release) * (1 - fold),
     grip: lerp(finger('point', 'heart', 'fist'), 0.84, fold),
     point: finger('point') * (1 - fold),
     heart: finger('heart') * (1 - fold),
+    join: finger('clap') * (1 - fold),
   }
   return { limb: [shoulder, elbow, wrist] as Limb, glove }
 }

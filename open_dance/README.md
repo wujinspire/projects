@@ -3,9 +3,14 @@
 [打开游戏](https://dance.jinspire.dev/) · 20 首器乐舞曲 · 约 56 分钟 · 15 个舞台
 
 Open Dance 使用独立的曲库、角色、动作和计分逻辑。
-第一首 [Sunset Rush](https://opendance.vercel.app/) 长 60 秒，112 BPM，含 51 个评分动作。
-其余曲目从 2 分 09 秒到 4 分 43 秒不等。曲库有 10 首常规舞曲、10 首 K-pop，
-后者从 [Cherry Circuit](https://opendance.vercel.app/?song=51) 开始。
+曲库有 10 首常规舞曲和 10 首 K-pop。两组的第一首可以直接打开跟跳。
+
+| 曲目 | 风格 | 时长 | BPM | 评分动作 | 跟跳提示 |
+| --- | --- | --- | --- | --- | --- |
+| [Sunset Rush](https://dance.jinspire.dev/?song=1) | Eurodance | 1:00 | 120 | 51 | 从平展、收拳起步，40 秒后跟着拍手声合掌 |
+| [Cherry Circuit](https://dance.jinspire.dev/?song=51) | K-pop · Dance Pop | 2:54 | 122 | 168 | 左右踏步、比心，合掌再翻掌 |
+
+其余曲目从 2 分 09 秒到 4 分 43 秒不等。
 原编号 11–50 的 40 首已从曲库、分享选曲和生产部署中隐藏，保留[旧舞谱](scripts/hidden.json)和原文件。
 
 ## 手机连播与手势
@@ -13,8 +18,8 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 1. 在大屏选好曲单，点「开始跳舞」。手机扫码、允许摄像头，放到大屏旁边。
    默认连播当前筛选结果，入镜保持 6 秒后开场。浏览器要求点击时，在大屏点一次「继续」。
 2. 准备或曲间休息时，胸前交叉双腕约 0.7 秒暂停连播。两手举过头顶 1 秒开始，
-   双人时两人一起举手。任一人用单手在肩上方左右来回摆就能切歌，左右手、两个方向都可用。
-   即使已经暂停连播，摆手也能选下一首。跟跳中不会触发这些手势。
+   双人时两人一起举手。切歌时放下一只手，另一只手在肩上方左右来回摆。
+   任一玩家、左右手、两个方向都可用。暂停连播时也能切歌。跟跳中不会触发这些手势。
 3. 曲终显示成绩和本局头像。10 秒后自动播放下一首，休息时离开镜头不会重置倒计时。
    镜头正常时直接切歌。信号延迟过高会等新画面，恢复后自动播放。
    若手机镜头断开但配对仍在，点手机上的「重试」即可，无需重新扫码。
@@ -108,7 +113,8 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
   和[角色模型](src/costume.ts)。设备缺少 WebGL 2 或丢失图形上下文时改用 Canvas 2D，
   音乐、识别和计分继续运行。
 - 看领舞的手套区分朝向。亮色圆点在掌心，深色闪电徽章在手背。屈肘时左右手可以朝向不同。
-  握拳、比心和指向是跟跳提示，评分不会逐根检查手指。
+  平展时四指并拢，开花时张开。握拳时小指先弯，拇指包在外侧。胸前合掌时双手同时到位。
+  3D 和 2D 领舞共用手势进度。握拳、比心和指向是跟跳提示，评分不会逐根检查手指。
 - 每拍在目标前后 340 毫秒内取最高分的一帧。左右臂各 30 分，左右腿各 15 分，
   躯干 10 分。四肢比较关节方向与弯曲，躯干比较倾角。出框或被遮挡的部位不得分。
 - 宽松模式容许更大的角度偏差、较小的动作幅度和较慢的反应。严格模式更看重角度和节拍。
@@ -176,10 +182,10 @@ E2E_MOTION=duo npm run e2e -- --grep 'Vision scan 1 '
 E2E_URL=https://opendance.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 ```
 
-- 单元测试覆盖 20 首曲子的 3,069 个目标，检查画面、评分、静止、延迟、抖动和配对。
+- 单元测试覆盖 20 首曲子的 3,037 个目标，检查画面、评分、静止、延迟、抖动和配对。
   在左右不同站位和身体大小下，分别比较两档评分的逐拍结果。另测交叉、短时丢失和一人出框。
   [手部测试](tests/hands.test.ts)将 3D 领舞的指尖投影到镜头画面，核对掌心朝向和严格评分。
-  另测开场和双臂交叉时的指尖位置，并按每秒 60 帧检查全部 20 首的翻腕过渡。
+  另测开场、交叉和合掌时的指尖间距，按每秒 60 帧检查全部 20 首的转身、翻腕和收指过渡。
 - 浏览器测试需要 FFmpeg 和 Chrome。没有安装 Chrome 时可运行
   `npx playwright install chromium`。测试使用 Google 的 MediaPipe 示例图像作摄像头输入，
   在独立浏览器上下文验证手机与大屏的通信。模拟测试无法替代真机或真人实测。
@@ -188,15 +194,19 @@ E2E_URL=https://opendance.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
   `E2E_MOTION=all` 在本地按每秒 12 帧逐曲检查领舞、视觉模型和评分器，输出漏判动作。
   `E2E_MOTION=duo` 用同一套流程检查一大一小两名舞者，比较每首的双人分差。
   测试使用单个浏览器工作进程，注意 Chrome、Codex 内存占用。用 `--grep 'Vision scan 5 '` 可单独复测第 5 首。
-- 音乐分析可用 `~/lab/.venv/bin/python scripts/measure.py recording.wav:112`。
-  输入为原始 WAV 和预估 BPM，依赖 NumPy、SciPy 和 SoundFile。
+- 音乐分析可用 `~/lab/.venv/bin/python scripts/measure.py public/music/01.mp3:120 public/music/51.mp3:122`。
+  输入为音频路径和预估 BPM，依赖 NumPy、SciPy 和 SoundFile。
   [剪辑脚本](scripts/mixes.py)按音乐段落和节拍对齐原始母带，游戏直接读取舞谱。
+  两首主打曲的母带分别放在 `.studio/leads/Sunset-Rush.wav` 和 `.studio/leads/Cherry-Circuit.wav`，
+  成品位于 `.studio/leads/exports/`，对应 `public/music/01.mp3` 和 `public/music/51.mp3`。
+  《Black Prism》的乐句按 104 BPM 重复。《Cherry Circuit》以开头铜管和拍手声的起音为准。
   重新提取动作时，将脚本中列出的 BVH 文件放到 `.studio/v3/mocap/`，执行
   `~/lab/.venv/bin/python scripts/motion.py`。浏览器运行无需 BVH 文件。
 
 ## 资源与部署
 
-器乐由 Sound 生成，分轨试听和测量后转为 MP3，播放时按整曲响度调节增益。
+器乐由 Sound 生成并转为 MP3。用 FFmpeg 的 EBU R128 滤镜测量整首成品的综合响度，
+按 −18.5 LUFS 计算试听和跟跳共用的播放音量，最高为 1，不在曲中压低重音。
 未使用第三方商业录音，未核实这些生成曲目属于公版或 CC0。
 [曲目封面和舞台](public/art)来自 ImageGen，领舞在本地实时绘制。
 使用 [CMU Graphics Lab](https://mocap.cs.cmu.edu/) 的动作数据和

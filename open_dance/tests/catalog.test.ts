@@ -14,6 +14,7 @@ test('Every entry has distinct audio, artwork and choreography', () => {
   )
   assert.equal(songs.filter((s) => s.genre.startsWith('K-pop')).length, 10)
   assert.equal(songs[0].duration, 60)
+  assert.ok(songs.every((s) => s.volume > 0 && s.volume <= 1))
   assert.ok(songs.every((s) => s.duration >= 60 && s.duration <= 300))
   assert.ok(songs.filter((s) => Math.abs(s.duration - 180) <= 30).length > 10)
   for (const resolve of [music, artwork]) {

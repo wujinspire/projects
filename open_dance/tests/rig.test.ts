@@ -41,8 +41,8 @@ test('Joints cross every cue without a position or velocity jump', () => {
   }
 })
 
-test('The two lead tracks turn smoothly, including the instant the visor faces away', () => {
-  for (const song of songs.filter(({ id }) => id === 1 || id === 51)) {
+test('All dances turn smoothly, including the instant the visor faces away', () => {
+  for (const song of songs) {
     const cues = chart(song)
     let previous: Pose | undefined
     for (const [i, cue] of cues.entries()) {

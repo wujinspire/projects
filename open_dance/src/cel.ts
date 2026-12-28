@@ -79,6 +79,11 @@ const fragmentShader = `
       }
       float key = dot(normal, normalize(vec3(-0.44,0.76,0.62)));
       float rim = 1.0 - max(0.0,normal.z);
+      #ifdef PADDED
+        vec3 shade = vec3(0.78, 0.74, 0.88);
+        gl_FragColor = vec4(tint.rgb * mix(shade, vec3(1.0), smoothstep(-0.9, 0.48, key)), 1.0);
+        return;
+      #endif
       vec3 shadow = tint.rgb * vec3(0.56,0.48,0.72) + vec3(0.033,0.016,0.06);
       vec3 color = mix(shadow, tint.rgb, smoothstep(0.05,0.105,key));
       color *= 0.9 + 0.11 * smoothstep(0.49,0.55,key);
@@ -94,12 +99,14 @@ export function inks() {
   const blink = { value: 1 }
   const shader = { vertexShader, fragmentShader, uniforms: { blink } }
   const color = new ShaderMaterial(shader)
+  const padded = new ShaderMaterial({ ...shader, defines: { PADDED: 1 } })
   const line = new ShaderMaterial({ ...shader, defines: { OUTLINE: 1 }, side: BackSide })
-  return { color, line, blink }
+  return { color, padded, line, blink }
 }
 
 // Bake all panels on a rigid part into one geometry, with a second pass for the ink.
 export class Part extends Group {
+  padded = false
   private positions: number[] = []
   private normals: number[] = []
   private paint: number[] = []
@@ -199,7 +206,7 @@ export class Part extends Group {
     geo.setAttribute('normal', new BufferAttribute(new Float32Array(this.normals), 3))
     geo.setAttribute('paint', new BufferAttribute(new Float32Array(this.paint), 4))
     geo.setIndex(this.indices)
-    this.add(new Mesh(geo, materials.color))
+    this.add(new Mesh(geo, this.padded ? materials.padded : materials.color))
     if (this.paint.some((x, i) => i % 4 === 3 && x > 0)) this.add(new Mesh(geo, materials.line))
     this.positions = []
     this.normals = []

@@ -115,8 +115,8 @@ export function danceAt(cues: Cue[], index: number, beat: number): Pose {
     {
       prior: prior ? move(prior.step) : move('rest'),
       later: later ? move(later.step) : to,
-      incoming: past && next ? span / (past.span + span) : 0,
-      outgoing: next && later && !idle ? span / (later.span + span) : 0,
+      incoming: past && next && from.key !== 'clap' ? span / (past.span + span) : 0,
+      outgoing: next && later && !idle && to.key !== 'clap' ? span / (later.span + span) : 0,
       pop: reference?.pop,
     },
   )

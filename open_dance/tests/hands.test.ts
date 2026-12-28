@@ -5,7 +5,7 @@ import { Line3, Vector3 } from 'three'
 
 import { armRig } from '../src/avatar'
 import { songs } from '../src/catalog'
-import { outfit } from '../src/coach'
+import { coachWidth, outfit } from '../src/coach'
 import { chart, danceAt, target } from '../src/dance'
 import type { Point, Pose, Step } from '../src/dance'
 import { crossed } from '../src/gestures'
@@ -92,6 +92,48 @@ test('Relaxed thumbs face inward at the opening, then wrap outside a closed fist
   }
 })
 
+test('The padded fingers come together for a flat palm and spread for a fan', () => {
+  for (const arm of arms) {
+    const width = (step: Step) => {
+      arm.update(target(step))
+      return tip(arm.fingers[0]).distanceTo(tip(arm.fingers[3]))
+    }
+    assert.ok(width('open') < 22)
+    assert.ok(width('fan') > 29)
+  }
+})
+
+test('Each dance brings the palms together on the clap without crossing fingers', () => {
+  for (const song of songs) {
+    const cues = chart(song)
+    assert.ok(
+      cues.some((cue) => cue.step === 'clap'),
+      song.title,
+    )
+    for (const [i, cue] of cues.entries()) {
+      if (cue.step !== 'clap' && cues[i - 1]?.step !== 'clap') continue
+      for (let frame = 0; frame <= 60; frame++) {
+        const pose = danceAt(cues, i, cue.beat - cue.span * (1 - frame / 60))
+        const [left, right] = arms.map((arm) => {
+          arm.update(pose)
+          return [arm.thumb, ...arm.fingers].map((digit) => tip(digit).x)
+        })
+        const why = song.title + ' / ' + cue.beat
+        // The thickest fingertip is just under 12 units in diameter.
+        assert.ok(Math.min(...right) - Math.max(...left) >= 12, why)
+        if (frame === 60 && cue.step === 'clap') {
+          const normals = arms.map((arm) =>
+            new Vector3(0, 0, 1).applyQuaternion(arm.palm.quaternion),
+          )
+          assert.ok(normals[0].dot(normals[1]) < -0.8, why)
+          const [a, b] = arms.map((arm) => tip(arm.fingers[1]))
+          assert.ok(a.distanceTo(b) < 14, why)
+        }
+      }
+    }
+  }
+})
+
 test('Fingertips stay clear of the thighs as each dance starts', () => {
   const point = (p: Point) => new Vector3(p.x, -p.y, p.z)
   for (const song of songs) {
@@ -130,20 +172,32 @@ test('Crossed wrists form an X and the fingers clear the opposite sleeve', () =>
   }
 })
 
-test('Palms turn continuously at 60 fps across the catalogue', () => {
+test('Wrists and fingers stay in view and move continuously at 60 fps across the catalogue', () => {
   for (const song of songs) {
     const degreesPerFrame = song.id === 1 || song.id === 51 ? 12 : 15
     const limit = (degreesPerFrame * Math.PI) / 180
     const cues = chart(song)
     let i = 0
+    const previous: Vector3[][] = [[], []]
     for (let frame = 0; frame < song.duration * 60; frame++) {
       const time = frame / 60
       while (cues[i]?.time < time) i++
       const pose = danceAt(cues, i, ((time - song.offset) * song.bpm) / 60)
-      for (const arm of arms) {
+      for (const [side, arm] of arms.entries()) {
         const last = arm.palm.quaternion.clone()
         arm.update(pose)
-        if (frame) assert.ok(last.angleTo(arm.palm.quaternion) < limit, song.title + ' / ' + time)
+        const digits = [arm.thumb, ...arm.fingers]
+        const why = song.title + ' / ' + time
+        const now = digits.map((digit) => {
+          const p = tip(digit)
+          assert.ok(Math.abs(p.x) + 7 < coachWidth / 2, why)
+          return arm.palm.worldToLocal(p)
+        })
+        if (frame) {
+          assert.ok(last.angleTo(arm.palm.quaternion) < limit, why)
+          for (const [j, p] of now.entries()) assert.ok(p.distanceTo(previous[side][j]) < 3.5, why)
+        }
+        previous[side] = now
       }
     }
   }

@@ -14,7 +14,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import type { avatar } from './avatar'
 import { clock } from './catalog'
-import { coach, pictogram } from './coach'
+import { coach, coachWidth, pictogram } from './coach'
 import { clamp, danceAt, target as poseFor } from './dance'
 import type { Cue, Pose, Track } from './dance'
 import { MusicClock } from './musicClock'
@@ -133,7 +133,7 @@ function Dancer({
       const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
       c.clearRect(0, 0, w, h)
       c.save()
-      const scale = Math.min(h / 624, w / 680)
+      const scale = Math.min(h / 624, w / coachWidth)
       c.translate(w / 2, h * 0.54 + scale * 222)
       c.scale(scale, scale)
       c.fillStyle = '#1d0d46a0'

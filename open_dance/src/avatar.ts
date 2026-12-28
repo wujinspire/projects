@@ -116,6 +116,7 @@ export function avatar(canvas: HTMLCanvasElement, skin: number) {
   function dispose() {
     for (const mesh of meshes) mesh.dispose()
     materials.color.dispose()
+    materials.padded.dispose()
     materials.line.dispose()
     renderer.dispose()
     renderer.forceContextLoss()

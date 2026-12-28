@@ -208,7 +208,7 @@ export function belt([, , , accent]: Palette) {
   return p
 }
 
-export function sleeve([main, shade, light, accent]: Palette, s: number) {
+export function sleeve([shell, shade, light, accent, main = shell]: Palette, s: number) {
   const upper = new Part()
   const rings: Ring[] = [
     [-86, 19],
@@ -282,36 +282,38 @@ function digit(palm: Part, radius: number, a: number, b: number, c: number) {
   function bone(parent: Part, offset: number, length: number, r: number) {
     const part = new Part()
     part.position.y = -offset
-    part.capsule(cream, length, r, 0.85)
+    part.padded = true
+    part.capsule(cream, length, r, 1.1)
     parent.add(part)
     return part
   }
   const base = bone(palm, 0, a, radius)
-  const middle = bone(base, a, b, radius * 0.96)
-  const tip = bone(middle, b, c, radius * 0.91)
+  const middle = bone(base, a, b, radius * 0.98)
+  const tip = bone(middle, b, c, radius * 0.94)
   return { base, middle, tip, length: c }
 }
 
 export function hand([main, , , accent]: Palette, s: number) {
   const palm = new Part()
-  palm.oval(cream, [0, 2, 0], [10.5, 10, 8.5], 1)
+  palm.padded = true
+  palm.oval(cream, [0, 2, 0], [11, 10, 9], 1)
   palm.loft(
     cream,
     [
-      [-22, 8, 3],
-      [-19, 13.6, 5.5],
-      [-12, 14, 7],
-      [-5, 12, 7.5],
-      [1, 10, 7],
+      [-24, 10, 4],
+      [-19, 15.5, 7.1],
+      [-12, 16, 8.4],
+      [-5, 14, 8.5],
+      [1, 11, 7.5],
       [7, 9, 7],
     ],
     1.35,
   )
-  palm.oval(cream, [s * 7, -9, 4], [7, 9, 5])
-  palm.oval(main, [0, -12, 6.4], [4, 4, 1.5])
+  palm.oval(cream, [s * 8, -9, 4], [7.5, 10, 5.2])
+  palm.oval(main, [0, -12, 8.1], [4.6, 4.6, 1.6])
   palm.patch(
     denim,
-    [0, -10, -6.4],
+    [0, -10, -7.8],
     [
       [-10, 3],
       [-6, 7],
@@ -326,19 +328,19 @@ export function hand([main, , , accent]: Palette, s: number) {
     0.7,
     [0, Math.PI, 0],
   )
-  bolt(palm, accent, -10, -9, 0.44, 1)
+  bolt(palm, accent, -10, -10.3, 0.44, 1)
   // In palm space the fingertips point down and the palm faces +Z.
   const fingers = [
-    [9.8, 20, 3.6, 9, 5.6, 4.6, 0.15],
-    [3.2, 21, 3.8, 10, 6.5, 4.9, 0.035],
-    [-3.6, 20, 3.6, 9.2, 6, 4.4, -0.09],
-    [-9.8, 17.6, 3.15, 7.3, 4.7, 3.5, -0.23],
+    [9.8, 20, 5.6, 9, 5.6, 4.6, 0.22],
+    [3.2, 21, 6.3, 10, 6.5, 4.9, 0.06],
+    [-3.6, 20, 6.1, 9.2, 6, 4.4, -0.12],
+    [-9.8, 18, 5.2, 7.7, 5, 3.8, -0.31],
   ].map(([x, y, r, a, b, c, spread]) => {
     const finger = digit(palm, r, a, b, c)
     finger.base.position.set(s * x, -y, Math.abs(x) * 0.1)
     return { ...finger, spread }
   })
-  const thumb = digit(palm, 4.4, 10.5, 9, 7.5)
+  const thumb = digit(palm, 6, 10.5, 9, 7.5)
   thumb.base.position.set(s * 7.5, -4, 3.4)
   const heart = new Part()
   heart.position.set(s * 13, -45, 6)
@@ -360,14 +362,14 @@ export function hand([main, , , accent]: Palette, s: number) {
   )
   palm.add(heart)
 
-  function pose({ relax, grip, point, heart: pinch }: Glove) {
+  function pose({ relax, splay, grip, point, heart: pinch, join }: Glove) {
     const fist = grip - point - pinch
     for (let i = 0; i < fingers.length; i++) {
       const { base, middle, tip, spread } = fingers[i]
-      const closed = i === 0 ? fist : grip
+      const closed = i === 0 ? fist : grip + i * 0.12 * grip * (1 - grip)
       const cross = i === 0 ? pinch : 0
       const curl = relax * (0.15 + i * 0.065)
-      const fan = spread * (1 - 0.8 * grip - 0.72 * relax) + cross * 0.37
+      const fan = spread * (splay + 0.1 * grip + 0.12 * relax) + cross * 0.37
       const flex = 0.03 + curl + closed * (1.19 + i * 0.04) + cross * 0.22
       base.rotation.set(-flex, 0, s * fan, 'ZXY')
       middle.rotation.x = -0.04 - 1.5 * curl - closed * 1.58 - cross * 0.67
@@ -377,8 +379,8 @@ export function hand([main, , , accent]: Palette, s: number) {
     const arc = 4 * fist * (1 - fist)
     const angle = (open: number, idle: number, tuck: number, heart: number) =>
       open * (1 - grip - relax) + idle * relax + tuck * (grip - pinch) + heart * pinch
-    const oppose = angle(0.25, 0.7, 1.2, 0.65) + arc * 0.1
-    const spread = angle(0.98, 0.66, 1.31, 0.79) + arc * 0.26
+    const oppose = angle(0.58 - 0.33 * splay - 0.19 * join, 0.7, 1.23, 0.65) + arc * 0.14
+    const spread = angle(0.56 + 0.42 * splay, 0.66, 1.31, 0.79) + arc * 0.26
     thumb.base.rotation.set(0, -s * oppose, s * spread, 'YZX')
     thumb.middle.rotation.set(
       -angle(-0.04, 0.21, 0.67, 0.28) - arc * 0.16,
