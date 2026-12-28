@@ -7,7 +7,7 @@ import type { Cue, Track } from './dance'
 import type { Command } from './pair'
 import { captureTime, empty, Judge, pastWindow, signalTimeoutMs, solo } from './score'
 import type { Hit, Players } from './score'
-import { SpeedPicker, Stage } from './Stage'
+import { SpeedPicker, Stage, useAvatar } from './Stage'
 import { CameraView, PhoneMirror, useCamera } from './vision'
 import type { PhoneLink } from './vision'
 
@@ -22,6 +22,7 @@ type Props = {
 }
 
 export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: Props) {
+  const model = useAvatar(track.stage)
   const dialog = useRef<HTMLDialogElement>(null)
   const { start, end } = drillRange(track, cue)
   const [time, setTime] = useState(start)
@@ -155,7 +156,7 @@ export function Drill({ track, judge, cue, audio, displayDelay, phone, close }: 
         )}
       </div>
       <Stage
-        {...{ track, judge, time, audio }}
+        {...{ track, judge, time, audio, model }}
         practice
         demo={false}
         frame={empty}

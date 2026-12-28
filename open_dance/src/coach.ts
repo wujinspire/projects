@@ -5,7 +5,7 @@ import { clamp } from './rig'
 import { visible, visibleTorso } from './score'
 
 type Pen = CanvasRenderingContext2D
-type Palette = [string, string, string, string]
+export type Palette = [string, string, string, string]
 const ink = '#16112e'
 const ivory = '#fff9e9'
 const aqua = '#55fff8'
@@ -18,6 +18,8 @@ const palettes: Palette[] = [
 ]
 
 const shapes = new Map<string, Path2D>()
+
+export const outfit = (skin: number) => palettes[(skin - 1) % palettes.length]
 
 function path(c: Pen, d: string, fill: string | CanvasGradient, border = 0, color = ink) {
   let line = shapes.get(d)
@@ -304,7 +306,7 @@ function helmet(c: Pen, pose: Pose, beat: number, [main, , , accent]: Palette) {
 }
 
 export function coach(c: Pen, pose: Pose, beat: number, skin: number) {
-  const palette = palettes[(skin - 1) % palettes.length]
+  const palette = outfit(skin)
   const { details } = pose
   const front = Math.cos(details?.chest ?? 0)
   const near = (a: Limb) => ((a[0].z ?? 0) + (a[1].z ?? 0)) * 0.5

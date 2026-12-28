@@ -47,6 +47,19 @@ test('Either player and either waving direction skip once, small and single swee
     }
 })
 
+test('Separate wrist detections during setup cannot combine into a skip', () => {
+  for (const interruption of ['open', 'raise', 'cross', 'missing', 'duo'] as const) {
+    const gestures = new BreakGestures()
+    for (const [i, x] of [10, 50, 90, 110].entries())
+      assert.equal(gestures.observe([hand(x, false), empty], false, 100 + i * 100), undefined)
+    const duo = interruption === 'duo'
+    const player =
+      interruption === 'missing' ? empty : { ...empty, body: target(duo ? 'open' : interruption) }
+    assert.equal(gestures.observe([player, empty], duo, 500), undefined)
+    assert.equal(gestures.observe([hand(0, false), empty], duo, 600), undefined)
+  }
+})
+
 test('Tilting the phone or swaying sideways does not mask a small deliberate wave', () => {
   for (const tilt of [-0.25, 0, 0.25])
     for (const right of [false, true]) {

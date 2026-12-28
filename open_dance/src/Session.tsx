@@ -25,7 +25,7 @@ import { RoundPortraits } from './portraits'
 import { Review } from './Review'
 import { captureTime, handsUp, Judge, nobody, scoringNames, signalTimeoutMs, solo } from './score'
 import type { PlayerMode, Players, Scoring } from './score'
-import { IconPose, Parts, Stage } from './Stage'
+import { IconPose, Parts, Stage, useAvatar } from './Stage'
 import {
   CameraPicker,
   CameraView,
@@ -107,6 +107,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const recovering = state === 'setup' && time > 0
   const configuring = state === 'setup' && !recovering
   const resting = state === 'result' && rest
+  const model = useAvatar(state !== 'result' ? track.stage : resting ? nextTrack?.stage : undefined)
   const waiting = configuring || resting
   const counting = autoplay && (resting || (configuring && (remote || chained))) && !hold
   const scanMode = waiting ? playerMode : partner ? 'duo' : 'solo'
@@ -143,12 +144,14 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     const blocked = document.hidden || !!document.querySelector('dialog[open]')
     const gesture = waiting && !blocked ? controls.current.observe(pair, duo, now) : null
     if (gesture === 'hold') {
+      logEvent(track.title + ' · 交叉手势暂停连播')
       setHold(true)
       setHolding(0)
       raisedAt.current = 0
       return
     }
     if (gesture === 'next' && nextTrack) {
+      logEvent(track.title + ' · 挥手切换到 ' + nextTrack.title)
       prepare(nextTrack, true)
       return
     }
@@ -464,6 +467,9 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   }
 
   function interrupt() {
+    const gap = Math.round(performance.now() - last.current)
+    const source = remote ? '手机' : '本机'
+    logEvent(`${track.title} · ${clock(lastSample.current)} 暂停 · ${source}识别信号中断 ${gap} ms`)
     audio.current!.currentTime = lastSample.current
     setFrame(null)
     pause()
@@ -576,7 +582,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       else if (state === 'paused' && (demo || practice || ready)) start(mode, true)
     }
     const hide = () => {
-      if (document.hidden && state === 'playing') pause()
+      if (document.hidden && state === 'playing') {
+        if (!practice && !demo) logEvent(track.title + ' · 页面切到后台，已暂停')
+        pause()
+      }
       if (document.hidden && resting) setHold(true)
     }
     window.addEventListener('keydown', key)
@@ -866,7 +875,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       </div>
       {state === 'playing' && (
         <Stage
-          {...{ track, judge, time, frame, practice, demo, pause, buffering }}
+          {...{ track, judge, time, frame, practice, demo, pause, buffering, model }}
           partner={partner && { judge: partner, frame: players[1] }}
           audio={audio.current!}
           seek={practice ? seek : undefined}
@@ -955,10 +964,11 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               )}
               <p className="note">
                 {privatePhoto && '头像仅在手机显示 · '}
+                {photos[selected] === '' && '未拍到清晰头像 · '}
                 {!result.hits.some((hit) => hit.pose)
                   ? '本局未捕捉到动作，请退后让肩膀和腰入镜'
                   : partner
-                    ? '点上方分数切换玩家 · 每人满分 10,000'
+                    ? '点选分数切换玩家 · 每人满分 10,000'
                     : '动作匹配度 · 节拍与动作变化另计'}
               </p>
               <Parts

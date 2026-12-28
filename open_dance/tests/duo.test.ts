@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { frameSize } from '../src/camera'
+import { frameSize, nextCapture } from '../src/camera'
 import { chart, target } from '../src/dance'
 import type { Body, Cue } from '../src/dance'
 import {
@@ -176,6 +176,26 @@ test('Show an opening head count only when the fresh frame matches the confirmed
   assert.equal(confirmedCount(pair, false), undefined)
   assert.equal(confirmedCount([empty, pair[1]], false), 1)
   assert.equal(confirmedCount(pair, true), 2)
+})
+
+test('Camera sampling preserves 24 fps, caps fast cameras and ignores repeated frames', () => {
+  for (const fps of [12, 24, 25, 30, 60]) {
+    for (const mode of ['auto', 'solo', 'duo'] as const) {
+      let due = 0
+      let count = 0
+      for (let f = 0; f < 2 * fps; f++) {
+        const time = f / fps
+        const next = nextCapture(time, due, mode)
+        if (next === undefined) continue
+        assert.equal(nextCapture(time, next, mode), undefined)
+        due = next
+        count++
+      }
+      const limit = Math.min(fps, mode === 'auto' ? 12 : 24)
+      assert.ok(Math.abs(count - 2 * limit) <= 1, mode + ' at ' + fps + ' fps')
+      assert.ok(nextCapture(9, due, mode)! > 9)
+    }
+  }
 })
 
 test('Camera inference bounds landscape and portrait buffers without stretching either dancer', () => {

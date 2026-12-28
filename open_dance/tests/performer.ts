@@ -1,3 +1,4 @@
+import { avatar } from '../src/avatar'
 import { coach } from '../src/coach'
 import { chart, danceAt, target } from '../src/dance'
 import type { Track } from '../src/dance'
@@ -7,6 +8,7 @@ import type { Players } from '../src/score'
 
 export function performer(track: Track) {
   const cues = chart(track)
+  const model = avatar(document.createElement('canvas'), track.stage)
   const canvas = document.createElement('canvas')
   canvas.width = 800
   canvas.height = 720
@@ -22,14 +24,16 @@ export function performer(track: Track) {
     c.save()
     c.translate(400, 620)
     c.scale(-1, 1)
-    coach(c, pose, beat, track.stage)
+    if (model?.draw(pose, beat, 640, 600, 1)) c.drawImage(model.canvas, -320, -546)
+    else coach(c, pose, beat, track.stage)
     c.restore()
   }
-  return { canvas, cues, draw }
+  return { canvas, cues, draw, dispose: () => model?.dispose() }
 }
 
 export function duet(track: Track) {
   const cues = chart(track)
+  const model = avatar(document.createElement('canvas'), track.stage)
   const canvas = document.createElement('canvas')
   canvas.width = 1200
   canvas.height = 720
@@ -39,6 +43,7 @@ export function duet(track: Track) {
     c.fillRect(0, 0, 1200, 720)
     c.fillStyle = '#a7a4c5'
     c.fillRect(0, 570, 1200, 150)
+    let rendered = false
     for (const player of [1, 2]) {
       if (player === missing) continue
       const t = time - (player === 2 ? lag : 0)
@@ -50,15 +55,18 @@ export function duet(track: Track) {
       c.save()
       c.translate(player === 1 ? 900 : 300, player === 1 ? 630 : 600)
       c.scale(-scale, scale)
-      coach(c, pose, beat, player + 1)
+      if (model && (!rendered || lag || intro === 'p1'))
+        rendered = model.draw(pose, beat, 640, 600, 1)
+      if (rendered && model) c.drawImage(model.canvas, -320, -546)
+      else coach(c, pose, beat, player + 1)
       c.restore()
     }
   }
-  return { canvas, cues, draw }
+  return { canvas, cues, draw, dispose: () => model?.dispose() }
 }
 
 export async function scan(track: Track, duo = false) {
-  const { canvas, cues, draw } = duo ? duet(track) : performer(track)
+  const { canvas, cues, draw, dispose } = duo ? duet(track) : performer(track)
   const worker = new Worker(new URL('../src/camera.worker.ts', import.meta.url), { type: 'module' })
   function receive() {
     return new Promise<Players>((resolve, reject) => {
@@ -86,6 +94,7 @@ export async function scan(track: Track, duo = false) {
     judges.forEach((judge, i) => judge.sample(time, people[i].body))
   }
   worker.terminate()
+  dispose()
   return judges.map((judge) => {
     judge.advance(Infinity)
     return {

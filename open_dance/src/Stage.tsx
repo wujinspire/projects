@@ -12,15 +12,18 @@ import {
 } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import { coach, pictogram } from './coach'
-import { clamp, danceAt } from './dance'
-import type { Cue, Pose, Track } from './dance'
+import type { avatar } from './avatar'
 import { clock } from './catalog'
+import { coach, pictogram } from './coach'
+import { clamp, danceAt, target as poseFor } from './dance'
+import type { Cue, Pose, Track } from './dance'
+import { MusicClock } from './musicClock'
 import { guidance, labels, parts, scoringNames, visible, visibleTorso, weights } from './score'
 import type { Frame, Judge } from './score'
 
 type Props = {
   track: Track
+  model: ReturnType<typeof avatar>
   judge: Judge
   time: number
   frame: Frame
@@ -60,29 +63,71 @@ export function IconPose({ cue, active = false, values, scale = 1 }: IconProps) 
   return <canvas width="240" height="240" ref={ref} aria-label={cue.name} />
 }
 
-function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'>) {
+export function useAvatar(skin?: number) {
+  const [model, setModel] = useState<ReturnType<typeof avatar>>(null)
+  useEffect(() => {
+    setModel(null)
+    if (skin === undefined) return
+    let instance: ReturnType<typeof avatar> = null
+    let closed = false
+    import('./avatar')
+      .then(({ avatar }) => {
+        if (closed) return
+        instance = avatar(document.createElement('canvas'), skin)
+        instance?.draw(poseFor('rest'), 0, 64, 64, 0.1)
+        setModel(instance)
+      })
+      .catch(() => {
+        instance?.dispose()
+        instance = null
+      })
+    return () => {
+      closed = true
+      instance?.dispose()
+    }
+  }, [skin])
+  return model?.skin === skin ? model : null
+}
+
+function Dancer({
+  track,
+  judge,
+  audio,
+  model,
+}: Pick<Props, 'track' | 'judge' | 'audio' | 'model'>) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current!
     const c = canvas.getContext('2d')!
+    const container = canvas.parentElement!
+    if (model) container.appendChild(model.canvas)
+    const clock = new MusicClock()
     let id = 0
     let lastDraw = -1
-    let previous = -Infinity
-    function draw(now: number) {
-      id = requestAnimationFrame(draw)
-      if (now - previous < 15) return
-      const { clientWidth, clientHeight } = canvas
-      const density = Math.min(devicePixelRatio, 2, 1440 / Math.max(clientWidth, clientHeight))
+    function resize() {
+      const { clientWidth, clientHeight } = container
+      const density = Math.min(
+        Math.max(1.25, devicePixelRatio),
+        2,
+        1440 / Math.max(clientWidth, clientHeight),
+      )
       const w = Math.round(clientWidth * density)
       const h = Math.round(clientHeight * density)
-      const t = audio.currentTime
-      if (t === lastDraw && canvas.width === w && canvas.height === h) return
-      previous = now
-      lastDraw = t
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
+        lastDraw = -1
       }
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(container)
+    resize()
+    function draw(now: number) {
+      id = requestAnimationFrame(draw)
+      const { width: w, height: h } = canvas
+      const t = clock.read(audio, now)
+      if (!w || !h || t === lastDraw) return
+      lastDraw = t
       const beat = ((t - track.offset) * track.bpm) / 60
       const i = judge.cues.findIndex((cue) => cue.time > t)
       const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
@@ -101,13 +146,38 @@ function Dancer({ track, judge, audio }: Pick<Props, 'track' | 'judge' | 'audio'
       c.beginPath()
       c.ellipse(0, 29, 155 + 66 * phase, 23 + 11 * phase, 0, 0, Math.PI * 2)
       c.stroke()
-      coach(c, pose, beat, track.stage)
+      if (model?.draw(pose, beat, w, h, scale)) {
+        for (const side of ['left', 'right'] as const) {
+          const { contact, yaw } = pose.details![side].shoe
+          const weight = clamp(1 + contact.y / 140)
+          c.fillStyle = 'rgba(17,7,41,' + weight * 0.64 + ')'
+          c.beginPath()
+          c.ellipse(
+            contact.x - 18 * Math.sin(yaw),
+            29,
+            36 + 6 * weight,
+            5 + 4 * weight,
+            0,
+            0,
+            2 * Math.PI,
+          )
+          c.fill()
+        }
+      } else coach(c, pose, beat, track.stage)
       c.restore()
     }
     draw(performance.now())
-    return () => cancelAnimationFrame(id)
-  }, [audio, judge, track])
-  return <canvas aria-label="领舞" className="dancer" ref={ref} />
+    return () => {
+      cancelAnimationFrame(id)
+      observer.disconnect()
+      model?.canvas.remove()
+    }
+  }, [audio, judge, track, model])
+  return (
+    <div className="dancer" role="img" aria-label="领舞">
+      <canvas ref={ref} />
+    </div>
+  )
 }
 
 export function Parts({ values, pose }: { values?: number[]; pose?: Pose | null }) {
@@ -207,6 +277,7 @@ function PlayerScore({
 
 export function Stage({
   track,
+  model,
   judge,
   time,
   frame,
@@ -257,7 +328,7 @@ export function Stage({
   const crossed = partner && (frame.x ?? 0) > (partner.frame.x ?? 1)
   return (
     <>
-      <Dancer {...{ track, judge, audio }} />
+      <Dancer {...{ track, judge, audio, model }} />
       <div className="hud">
         <div className="song-title">
           <b role={loading ? 'status' : undefined}>

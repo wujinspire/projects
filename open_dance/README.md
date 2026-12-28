@@ -84,7 +84,8 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 ## 诊断记录
 
 在曲库的「玩法说明」或准备、暂停、结算页点「诊断记录」。可查看最近 60 条记录，
-包括动作识别错误、开场时的模式、检出人数、实际计分人数、成绩和各自捕捉到动作的拍数。
+包括动作识别错误、开场模式、检出人数、实际计分人数、成绩和各自捕捉到动作的拍数。
+手势暂停、挥手切歌、切到后台和识别信号中断也会记录，方便排查意外暂停或跳歌。
 例如 P2 显示 0/51 拍，说明开场保留了第二个计分位，整首歌没有捕捉到 P2 的动作。记录按时间倒序，
 支持复制和清空，清空不会删除收藏和个人最佳。模拟和自由练习不记成绩。
 手机和大屏各自保存在当前浏览器，记录不上传服务器，不保存画面、人脸或关节点。
@@ -94,11 +95,16 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 
 - [舞谱](src/tracks.json)记录每首曲子的实测速度、起拍偏移、结束拍和动作短句。
   [动作系统](src/dance.ts)按节拍连接[动作](src/moves.ts)，同一份姿态驱动
-  [领舞和提示图](src/coach.ts)以及[评分器](src/score.ts)。以音乐播放时间为准。
+  [3D 领舞](src/avatar.ts)、[动作提示图](src/coach.ts)和[评分器](src/score.ts)。
+  [显示时钟](src/musicClock.ts)平滑浏览器重复的音频时间戳。计分始终使用音乐时间。
 - [骨架](src/rig.ts)在三维空间计算重心、髋肩转向、膝盖弯曲和足尖接触点。
   落地的脚固定，换重心后再迈步。转圈时绕支撑脚前掌转动，跳跃区分起跳、腾空和缓冲。
   [采样脚本](scripts/motion.py)从 13 段真人动捕提取转身、重心、肩胯节奏、抬脚和双臂屈伸，
-  压缩成[曲线](src/motion.ts)驱动原有的猫耳动画。画面不需要真人视频。
+  压缩成[曲线](src/motion.ts)驱动猫耳领舞。用相邻动作的实际拍长计算过渡速度，
+  让髋、肩和手腕先后发力。常规舞曲加强重心摆动，K-pop 加入肩部重拍和手腕弹动。
+- 进入准备页后才加载 Three.js。跟跳和分段练习使用同一套[卡通着色](src/cel.ts)
+  和[角色模型](src/costume.ts)。设备缺少 WebGL 2 或丢失图形上下文时改用 Canvas 2D，
+  音乐、识别和计分继续运行。
 - 每拍在目标前后 340 毫秒内取最高分的一帧。左右臂各 30 分，左右腿各 15 分，
   躯干 10 分。四肢比较关节方向与弯曲，躯干比较倾角。出框或被遮挡的部位不得分。
 - 宽松模式容许更大的角度偏差、较小的动作幅度和较慢的反应。严格模式更看重角度和节拍。
@@ -116,6 +122,7 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 [MediaPipe Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js)
 和[人脸检测器](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector/web_js)
 在浏览器 Worker 中运行，一次只处理一帧。动作识别就绪后就可以开始，无需等待人脸模型加载。
+自动确认人数时目标为每秒 12 帧，跟跳时为每秒 24 帧。识别忙时跳过旧帧，实际速度取决于设备。
 桌面非触屏优先使用 GPU，初始化失败会释放该 Worker，用同一个摄像头切换到 CPU。
 触屏设备直接走兼容模式。识别输入最长边不超过 1280 像素，保留镜像预览的原始分辨率。
 两个人分别检测入镜和大致朝向。人脸可辅助确认开场人数，不建立人脸档案、不识别身份，不影响得分。
@@ -182,7 +189,7 @@ E2E_URL=https://opendance.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 
 器乐由 Sound 生成，分轨试听和测量后转为 MP3，播放时按整曲响度调节增益。
 未使用第三方商业录音，未核实这些生成曲目属于公版或 CC0。
-[曲目封面和舞台](public/art)来自 ImageGen，领舞由 Canvas 2D 实时绘制。
+[曲目封面和舞台](public/art)来自 ImageGen，领舞在本地实时绘制。
 使用 [CMU Graphics Lab](https://mocap.cs.cmu.edu/) 的动作数据和
 [Bruce Hahne 的 BVH 转换版](https://github.com/una-dinosauria/cmu-mocap)。
 Data used in this project was obtained from mocap.cs.cmu.edu.

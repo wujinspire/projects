@@ -3,6 +3,13 @@ import type { PlayerMode, Players } from './score'
 
 export type Capture = (players: Players, latency: number) => void
 
+export function nextCapture(time: number, due: number, mode?: PlayerMode) {
+  if (time + 0.001 < due) return
+  const interval = 1 / (mode === 'auto' ? 12 : 24)
+  // Keep the cadence across uneven frame intervals without catching up on a stalled stream.
+  return Math.max(due + interval, time + interval / 4)
+}
+
 export function frameSize(width: number, height: number) {
   const scale = 1280 / Math.max(width, height)
   if (scale >= 1) return
@@ -30,7 +37,7 @@ export function camera(
   let worker: Worker | undefined
   let raf = 0
   let busy = false
-  let last = -1
+  let due = 0
   let waiting = true
   let timeout = 0
   function watch(ms: number, message = '摄像头信号中断，请检查画面或重新连接') {
@@ -68,9 +75,9 @@ export function camera(
     raf = requestAnimationFrame(tick)
     if (busy || document.hidden || video.readyState < 2) return
     const current = mode?.()
-    const interval = current === 'auto' ? 0.085 : 0.045
-    if (video.currentTime - last < interval) return
-    last = video.currentTime
+    const next = nextCapture(video.currentTime, due, current)
+    if (next === undefined) return
+    due = next
     busy = true
     const time = performance.now()
     const size = frameSize(video.videoWidth, video.videoHeight)

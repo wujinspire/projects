@@ -328,7 +328,11 @@ export function Portrait({ src, player = 1 }: { src?: string; player?: number })
   return validPortrait(src) ? (
     <img className="portrait" src={src} alt={label} draggable={false} />
   ) : (
-    <span className="portrait fallback" role="img" aria-label={label + '未拍到'}>
+    <span
+      className="portrait fallback"
+      role="img"
+      aria-label={label + (src === '' ? '未拍到' : '未显示')}
+    >
       <ScanFace />
     </span>
   )
@@ -488,7 +492,7 @@ export function Phone({ room }: { room: string }) {
           className={live ? 'mirror' : 'capture'}
           aria-hidden={!live}
         />
-        <section>
+        <section className={done && !connection && !drill ? 'phone-result' : undefined}>
           {!active && (!done || connection) && (
             <>
               <div className="kicker">
@@ -541,9 +545,8 @@ export function Phone({ room }: { room: string }) {
               )}
               {breaks ? (
                 <div className="break-note">
-                  <b>
-                    {restLabel(seconds, hold)} · {songs.find((t) => t.id === next)?.title}
-                  </b>
+                  <b>{restLabel(seconds, hold)}</b>
+                  <strong>{songs.find((t) => t.id === next)?.title}</strong>
                   <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
                   <div className="twins">
                     <button

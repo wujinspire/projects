@@ -142,6 +142,18 @@ test('Two faces alone give two portraits and no dance points in explicit duo mod
     .locator('img.portrait')
     .evaluateAll((list) => list.map((image) => image.getAttribute('src')))
   expect(new Set(photos).size).toBe(2)
+  await button(page, '暂停连播').click()
+  for (const [width, height] of [
+    [1280, 720],
+    [844, 390],
+    [375, 667],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(button(page, '查看 P1 成绩')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '查看 P2 成绩')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '返回曲库')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '动作复盘')).toBeInViewport({ ratio: 1 })
+  }
 })
 
 test('Automatic mode drops a departed second player and records only one score', async ({
@@ -290,6 +302,11 @@ test('Paired phone scores two dancers, then auto-detects a solo dancer on the ne
   await expect(button(phone, '再跳一次')).toBeVisible()
   await expect(phone.locator('img.portrait')).toHaveCount(2)
   await expect(page.locator('img.portrait')).toHaveCount(2)
+  const photos = (screen: Page) =>
+    screen
+      .locator('img.portrait')
+      .evaluateAll((images) => images.map((img) => img.getAttribute('src')))
+  expect(await photos(page)).toEqual(await photos(phone))
   expect(await scoresOnPhone(phone)).toEqual(results.map(Number))
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
   await button(phone, '诊断记录').click()
@@ -357,6 +374,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     await expect(page.locator('.pair-board')).toHaveCount(0)
     await page.evaluate(() => (document.body.dataset.bothReady = 'yes'))
     await expect(page.locator('.pair-board')).toBeVisible(ready)
+    await expect(page.locator('.song-title')).toContainText(songs[0].title)
     await expect(page.locator('.pair-results')).toBeVisible({ timeout: 110_000 })
     const totals = (await page.locator('.pair-results .final-score').allTextContents()).map(Number)
     console.log('Synchronized dancers', totals)

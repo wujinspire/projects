@@ -10,6 +10,84 @@ function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z! - b.z!)
 }
 
+test('Joints cross every cue without a position or velocity jump', () => {
+  const joints = (pose: Pose) => [
+    pose.head,
+    ...pose.leftArm,
+    ...pose.rightArm,
+    ...pose.leftLeg,
+    ...pose.rightLeg,
+    pose.details!.left.shoe.contact,
+    pose.details!.right.shoe.contact,
+  ]
+  const dt = 0.0001
+  for (const song of songs) {
+    const cues = chart(song)
+    for (const [i, cue] of cues.entries()) {
+      const { beat, period } = cue
+      const before = joints(danceAt(cues, i, beat - dt / period))
+      const end = joints(danceAt(cues, i, beat))
+      const start = joints(danceAt(cues, i + 1, beat))
+      const after = joints(danceAt(cues, i + 1, beat + dt / period))
+      for (const [j, point] of end.entries()) {
+        const why = song.title + ' / ' + beat + ' / ' + j
+        assert.ok(distance(point, start[j]) < 1e-6, why)
+        const delta = (['x', 'y', 'z'] as const).map(
+          (k) => point[k]! - before[j][k]! - (after[j][k]! - start[j][k]!),
+        )
+        assert.ok(Math.hypot(...delta) / dt / 60 < 0.05, why)
+      }
+    }
+  }
+})
+
+test('The two lead tracks turn smoothly, including the instant the visor faces away', () => {
+  for (const song of songs.filter(({ id }) => id === 1 || id === 51)) {
+    const cues = chart(song)
+    let previous: Pose | undefined
+    for (const [i, cue] of cues.entries()) {
+      const frames = Math.ceil(cue.period * cue.span * 60)
+      for (let frame = 1; frame <= frames; frame++) {
+        const beat = cue.beat - cue.span * (1 - frame / frames)
+        const pose = danceAt(cues, i, beat)
+        if (previous) {
+          for (const key of ['face', 'chest', 'hips'] as const) {
+            const delta = pose.details![key] - previous.details![key]
+            const degrees = (Math.acos(Math.cos(delta)) * 180) / Math.PI
+            assert.ok(degrees < 9, song.title + ' / ' + cue.step + ' / ' + key)
+          }
+        }
+        previous = pose
+      }
+    }
+  }
+})
+
+test('Knees stay smooth when a jump lands into a side turn', () => {
+  let landings = 0
+  for (const song of songs) {
+    const cues = chart(song)
+    for (const [i, cue] of cues.entries()) {
+      if (cues[i - 1]?.foot !== 'jump' || cue.foot !== 'turn') continue
+      landings++
+      const frames = Math.ceil(cue.period * cue.span * 60)
+      const poses = Array.from({ length: frames + 1 }, (_, f) =>
+        danceAt(cues, i, cue.beat - cue.span * (1 - f / frames)),
+      )
+      for (const leg of ['leftLeg', 'rightLeg'] as const) {
+        for (let f = 1; f < frames; f++) {
+          const a = poses[f - 1][leg][1]
+          const b = poses[f][leg][1]
+          const c = poses[f + 1][leg][1]
+          const delta = (['x', 'y', 'z'] as const).map((k) => a[k]! + c[k]! - 2 * b[k]!)
+          assert.ok(Math.hypot(...delta) < 8, song.title + ' / ' + cue.beat + ' / ' + leg)
+        }
+      }
+    }
+  }
+  assert.ok(landings > 0)
+})
+
 test('Both knees bend out toward the planted toes as the hips lower', () => {
   const tall = target('open')
   for (const step of ['low', 'down'] as const) {

@@ -370,7 +370,9 @@ export class Judge {
       else if (rhythm < shape / 100) hint = delta > 0 ? '再早一点' : '再慢一点'
       else {
         const losses = values.map((value, i) => (1 - value) * weights[i])
-        hint = adjustment(body, cue.pose, losses.indexOf(Math.max(...losses)), relaxed)
+        const worst = Math.max(...losses)
+        const part = losses.findIndex((loss) => worst - loss < 1e-6)
+        hint = adjustment(body, cue.pose, part, relaxed)
       }
     }
     this.bestBody = body

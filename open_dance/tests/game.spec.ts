@@ -299,6 +299,54 @@ test('A song link selects the right page and next follows the filtered list', as
   await expect(button(page, /下一首 · Mango Bay/)).toBeVisible()
 })
 
+async function expectCanvasCoach(page: Page) {
+  const floor = page.locator('.dancer canvas').first()
+  await expect
+    .poll(() =>
+      floor.evaluate((canvas: HTMLCanvasElement) => {
+        const ctx = canvas.getContext('2d')!
+        const w = canvas.width
+        const h = Math.floor(canvas.height * 0.7)
+        const data = ctx.getImageData(0, 0, w, h).data
+        let pixels = 0
+        for (let i = 3; i < data.length; i += 64) if (data[i] > 128) pixels++
+        return pixels
+      }),
+    )
+    .toBeGreaterThan(100)
+}
+
+test('Losing the 3D context keeps the coach visible and the score running', async ({ page }) => {
+  await button(page, '开始跳舞').click()
+  await button(page, '模拟跟跳').click()
+  const model = page.locator('.dancer canvas + canvas')
+  await expect(model).toBeVisible()
+  const glError = await model.evaluate((canvas: HTMLCanvasElement) => {
+    const gl = canvas.getContext('webgl2')!
+    const error = gl.getError()
+    gl.getExtension('WEBGL_lose_context')!.loseContext()
+    return error
+  })
+  expect(glError).toBe(0)
+  await expectCanvasCoach(page)
+  await expectScore(page)
+})
+
+test('Practice works on a device without WebGL 2', async ({ page }) => {
+  await page.evaluate(() => {
+    const proto = HTMLCanvasElement.prototype
+    const get = proto.getContext
+    proto.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
+      return kind === 'webgl2' ? null : Reflect.apply(get, this, [kind, options])
+    } as typeof get
+  })
+  await button(page, '开始跳舞').click()
+  await button(page, '自由练习').click()
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(0.5)
+  await expect(page.locator('.dancer canvas')).toHaveCount(1)
+  await expectCanvasCoach(page)
+})
+
 test('Simulated play scores in sync and never records a personal best', async ({ page }) => {
   const fullSong = process.env.E2E_FULL === '1'
   if (fullSong) test.setTimeout(150_000)
@@ -606,6 +654,16 @@ test('A setup portrait survives leaving the frame and a zero-score round', async
   await expect(results.getByText('Velvet Moon', { exact: true })).toBeVisible()
   await button(page, '暂停连播').click()
   await expect(results.getByText('连播已暂停')).toBeVisible()
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(results.locator('img.portrait')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '恢复连播')).toBeInViewport({ ratio: 1 })
+    await expect(button(page, '动作复盘')).toBeInViewport({ ratio: 1 })
+  }
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('data:image/')
 })
 
@@ -1044,6 +1102,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     await button(page, '开始跳舞').click()
     await button(page, /本机摄像头/).click()
     await expect(page.getByLabel('领舞')).toBeVisible(modelLoad)
+    await expect(page.locator('.song-title')).toContainText(songs[0].title)
     await expect(page.locator('.final-score')).toBeVisible({ timeout: 110_000 })
     const score = await page.locator('.final-score').innerText()
     console.log('Synthetic camera', score)

@@ -26,6 +26,7 @@ export type Cue = {
   time: number
   pose: Pose
   groove: Groove
+  pop: boolean
   span: number
   period: number
 }
@@ -73,7 +74,19 @@ export function chart(track: Track): Cue[] {
       const time = track.offset + beat * period
       if (beat > track.lastBeat || time > track.duration - 0.65) return cues
       const { name, tip, foot } = move(step)
-      cues.push({ step, foot, name, tip, beat, time, pose: target(step), groove, span, period })
+      cues.push({
+        step,
+        foot,
+        name,
+        tip,
+        beat,
+        time,
+        pose: target(step),
+        groove,
+        span,
+        period,
+        pop: track.id >= 51,
+      })
     }
   }
   return cues
@@ -89,7 +102,9 @@ export function danceAt(cues: Cue[], index: number, beat: number): Pose {
   const idle = !past && beat < start
   const phase = idle ? (((beat % 2) + 2) % 2) / 2 : clamp((beat - start) / span)
   const from = move(past?.step ?? 'rest')
-  const to = idle ? from : move(next?.step ?? past?.step ?? 'rest')
+  const to = idle || !next ? from : move(next.step)
+  const prior = cues[index - 2]
+  const later = cues[index + 1]
   return perform(
     from,
     to,
@@ -97,5 +112,12 @@ export function danceAt(cues: Cue[], index: number, beat: number): Pose {
     span * (reference?.period ?? 0.5),
     reference?.groove ?? 'swing',
     (idle ? Math.floor(beat / 2) : index) % 2 ? 1 : -1,
+    {
+      prior: prior ? move(prior.step) : move('rest'),
+      later: later ? move(later.step) : to,
+      incoming: past && next ? span / (past.span + span) : 0,
+      outgoing: next && later && !idle ? span / (later.span + span) : 0,
+      pop: reference?.pop,
+    },
   )
 }

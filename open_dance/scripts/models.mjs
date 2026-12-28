@@ -44,6 +44,7 @@ for (const path of [
   'react-dom/LICENSE',
   'scheduler/LICENSE',
   'qrcode/license',
+  'three/LICENSE',
   'dijkstrajs/LICENSE.md',
   'lucide-react/LICENSE',
   '@fontsource/barlow-condensed/LICENSE',

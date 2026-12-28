@@ -423,7 +423,7 @@
 .portrait {
   display: inline-grid;
   place-items: center;
-  width: clamp(64px, 10dvh, 112px);
+  width: clamp(64px, min(22vw, 10dvh), 112px);
   aspect-ratio: 1;
   object-fit: cover;
   background: #21183e;
@@ -452,6 +452,30 @@
   .pair-results .portrait,
   .phone .portrait {
     width: 38px;
+  }
+}
+@media (max-width: 719px) and (max-height: 770px) and (orientation: portrait),
+  (max-height: 360px) and (orientation: landscape) {
+  .pair-results button {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 5px;
+  }
+  .pair-results button strong {
+    grid-row: span 2;
+    flex-direction: column;
+    gap: 0;
+    font-size: 13px;
+  }
+  .pair-results .portrait {
+    width: clamp(36px, min(12vw, 10dvh), 52px);
+    margin: 0;
+  }
+  .pair-results .final-score {
+    font-size: clamp(30px, min(9vw, 9dvh), 40px);
+  }
+  .pair-results small {
+    font-size: 12px;
   }
 }
 
@@ -531,6 +555,57 @@
 .break-note {
   margin: 12px auto;
 }
+.phone .break-note :is(.twins, .text) {
+  margin: 0;
+}
+.phone-result .pair-totals span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: clamp(18px, 5.8vw, 24px);
+  white-space: nowrap;
+}
+.phone-result .pair-totals .portrait {
+  margin: 0;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .phone:has(.phone-result) {
+    display: grid;
+    padding: 8px;
+  }
+  .phone-result .pair-totals .portrait {
+    width: clamp(42px, 15dvh, 72px);
+  }
+  .phone .sheet:has(.phone-result) {
+    width: min(100%, 740px);
+    padding: 12px 18px;
+  }
+  .phone-result {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 8px 18px;
+  }
+  .phone-result .kicker {
+    grid-column: 1 / -1;
+    min-height: 32px;
+  }
+  .phone-result > :is(.break-note, p) {
+    grid-area: 3 / 1 / 5;
+  }
+  .phone-result > :is(.twins, .phone-pick, .phone-footer) {
+    grid-column: 2;
+  }
+  .phone .sheet .phone-result :is(.twins, h2, p, .text, .phone-pick, .break-note) {
+    margin: 0;
+  }
+  .phone-result .phone-footer {
+    gap: 8px;
+  }
+  .phone-result .phone-footer .text {
+    font-size: 14px;
+  }
+}
 .break-note span,
 .intermission span {
   color: white;
@@ -549,6 +624,7 @@
   font-size: 16px;
   text-align: left;
 }
+.break-note b,
 .intermission strong {
   font-size: clamp(18px, 2.6dvh, 24px);
   font-variant-numeric: tabular-nums;
@@ -562,6 +638,65 @@
   padding: 8px 12px;
   font-size: 15px;
   flex-shrink: 0;
+}
+@media (min-width: 720px) and (min-height: 521px) {
+  .pair-results .portrait {
+    width: clamp(54px, 11dvh, 104px);
+  }
+  .results .intermission {
+    margin-top: clamp(14px, 3dvh, 32px);
+    padding: 14px 20px;
+  }
+  .results .intermission strong {
+    font-size: clamp(20px, 3dvh, 30px);
+  }
+  .results .intermission div,
+  .results .intermission .secondary,
+  .results .twins button {
+    font-size: clamp(16px, 2.3dvh, 22px);
+  }
+}
+@media (min-width: 720px), (orientation: landscape) {
+  .results .intermission div {
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    column-gap: 14px;
+    min-width: 0;
+    text-align: left;
+  }
+  .intermission span {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .results .intermission {
+    margin-top: 6px;
+    padding: 7px 12px;
+  }
+  .results .intermission div {
+    font-size: 14px;
+  }
+}
+@media (max-width: 719px) and (max-height: 770px) and (orientation: portrait) {
+  .results .intermission {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    margin-top: 8px;
+    gap: 4px;
+    padding: 8px;
+  }
+  .results .intermission div {
+    display: contents;
+  }
+  .intermission strong,
+  .intermission span {
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+  .intermission b {
+    grid-row: 3;
+    text-align: center;
+  }
 }
 .target .move-tip {
   max-width: min(12em, 16vw);

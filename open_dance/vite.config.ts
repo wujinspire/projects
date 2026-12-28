@@ -10,7 +10,16 @@ import tracks from './src/tracks.json'
 const published = new Set(tracks.map((song) => song.id))
 
 export default defineConfig({
-  build: { copyPublicDir: false },
+  build: {
+    copyPublicDir: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.endsWith('/three/build/three.core.js')) return 'three-core'
+        },
+      },
+    },
+  },
   worker: { format: 'es' },
   optimizeDeps: { include: ['@mediapipe/tasks-vision'] },
   server: {

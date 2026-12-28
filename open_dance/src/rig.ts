@@ -4,11 +4,28 @@ import type { Groove, Hand, MoveSpec } from './moves'
 
 export type Joint = { x: number; y: number; z: number; v: number }
 export type Shoe = { contact: Joint; yaw: number; pitch: number }
-export type Glove = { hand: Hand; roll: number; bend: number }
+export type Glove = {
+  axis: Joint
+  hand: Hand
+  roll: number
+  bend: number
+  grip: number
+  point: number
+  heart: number
+}
+type Passage = {
+  prior: MoveSpec
+  later: MoveSpec
+  incoming: number
+  outgoing: number
+  pop?: boolean
+}
 export type Details = {
   hips: number
   chest: number
   face: number
+  nod: number
+  pitch: number
   left: { shoe: Shoe; glove: Glove }
   right: { shoe: Shoe; glove: Glove }
 }
@@ -18,14 +35,52 @@ export const clamp = (n: number, low = 0, high = 1) => Math.max(low, Math.min(n,
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const smooth = (t: number) => t * t * (3 - 2 * t)
 const ramp = (u: number, a: number, b: number) => smooth(clamp((u - a) / (b - a)))
+const arc = (u: number) => Math.sin(Math.PI * clamp(u)) ** 2
+const phase = (u: number, shift: number) => u + shift * arc(u)
+
+function softLimit(value: number, start: number, range: number) {
+  if (value <= start) return value
+  return start + range * Math.tanh((value - start) / range)
+}
+
+function softMax(a: number, b: number, radius: number) {
+  const gap = Math.max(0, radius - Math.abs(a - b))
+  return Math.max(a, b) + gap ** 2 / (4 * radius)
+}
+
+// Hermite tangents are in real beat time, including across unequal cue lengths.
+function flow(p: Passage, t: number, before: number, a: number, b: number, after: number) {
+  const left = (b - before) * p.incoming
+  const right = (after - a) * p.outgoing
+  return lerp(a, b, smooth(t)) + t * (1 - t) * (left * (1 - t) - right * t) * 0.85
+}
+
 const joint = (x: number, y: number, z: number): Joint => ({ x, y, z, v: 1 })
 const axis = (a: Joint, b: Joint) => joint(b.x - a.x, b.y - a.y, b.z - a.z)
 const norm = (v: Joint) => Math.hypot(v.x, v.y, v.z)
+const dot = (a: Joint, b: Joint) => a.x * b.x + a.y * b.y + a.z * b.z
+const unit = (v: Joint) => {
+  const d = norm(v)
+  return joint(v.x / d, v.y / d, v.z / d)
+}
 const add = (p: Joint, v: Joint, k = 1) => joint(p.x + v.x * k, p.y + v.y * k, p.z + v.z * k)
 const mix = (a: Joint, b: Joint, t: number) => add(a, axis(a, b), t)
 const direction = (yaw: number) => joint(Math.sin(yaw), 0, Math.cos(yaw))
 const across = (angle: number, yaw: number) =>
   joint(Math.cos(angle) * Math.cos(yaw), Math.sin(angle), -Math.cos(angle) * Math.sin(yaw))
+
+// Smooth high-frequency capture noise once, before resampling at the display rate.
+function filter(row: number[]) {
+  return row.map((v, i) => {
+    if (i === 0 || i === row.length - 1) return v
+    const pair = (n: number) => row[Math.max(0, i - n)] + row[Math.min(i + n, row.length - 1)]
+    return (v * 20 + pair(1) * 15 + pair(2) * 6 + pair(3)) / 64
+  })
+}
+
+const profiles = Object.fromEntries(
+  Object.entries(motion).map(([key, rows]) => [key, rows.map((row) => filter(filter(row)))]),
+)
 
 function sample(row: number[], u: number) {
   const x = clamp(u) * (row.length - 1)
@@ -82,36 +137,40 @@ function blendFoot(a: Shoe, b: Shoe, t: number) {
   }
 }
 
-function walk(a: Shoe, b: Shoe, u: number) {
+function walk(a: Shoe, b: Shoe, u: number, kick: number) {
   const gap = norm(axis(a.contact, b.contact))
-  const foot = blendFoot(a, b, ramp(u, 0.095, 0.92))
+  const foot = blendFoot(a, b, ramp(u, 0.045, 0.955))
   if (gap < 1) return foot
-  const travel = Math.sin(Math.PI * u)
-  foot.contact.y -= travel * Math.min(40, gap * 0.36)
-  foot.pitch += travel * 0.36
+  const swinging = Math.min(a.contact.y, b.contact.y) < -1
+  const travel = arc(u)
+  foot.contact.y -= travel * Math.min(swinging ? 13 : 32, gap * 0.28)
+  foot.pitch += arc(phase(u, 0.1)) * (swinging ? 0.14 : 0.32)
+  if (kick) {
+    const side = Math.sign(kick > 0 ? b.contact.x : a.contact.x)
+    const chamber = arc(phase(u, 0.07 * kick))
+    foot.contact = mix(foot.contact, joint(side * 74, -81, 94), 0.72 * chamber)
+    foot.pitch += 0.31 * chamber
+  }
   return foot
 }
 
 function stride(from: MoveSpec, to: MoveSpec, s: number, u: number) {
   const origin = stepFoot(from, s)
   const goal = stepFoot(to, s)
-  const neutral = shoe(s)
   const changeSide = from.side !== to.side && from.foot !== 'plant' && to.foot !== 'plant'
-  if (changeSide)
-    return s === from.side
-      ? walk(origin, goal, clamp(u / 0.43))
-      : walk(origin, goal, clamp((u - 0.52) / 0.48))
-  if (from.foot === 'turn' || to.foot === 'turn') return walk(origin, goal, u)
-  if (to.foot === 'jump' || to.foot === 'skip') return walk(origin, neutral, clamp(u / 0.6))
-  if (from.foot === 'skip' || from.foot === 'jump')
-    return walk(neutral, goal, clamp((u - 0.4) / 0.6))
-  return walk(origin, goal, u)
+  const kick =
+    to.foot === 'kick' && to.side === s ? 1 : from.foot === 'kick' && from.side === s ? -1 : 0
+  let progress = u
+  if (to.foot === 'jump' || to.foot === 'skip') progress = u / 0.62
+  else if (from.foot === 'skip' || from.foot === 'jump') progress = (u - 0.38) / 0.62
+  else if (changeSide) progress = 2 * u - (s === from.side ? 0 : 1)
+  return walk(origin, goal, clamp(progress), kick)
 }
 
 // Keep the ball of the supporting foot in world space, including through a pivot.
 function ankle(foot: Shoe) {
   const { yaw, pitch, contact } = foot
-  const toe = pitch >= 0 ? 32 : -18
+  const toe = lerp(-18, 32, ramp(pitch, -0.08, 0.08))
   const p = add(contact, direction(yaw), -32 + toe * (1 - Math.cos(pitch)) + 26 * Math.sin(pitch))
   p.y -= toe * Math.sin(pitch) - 26 * (1 - Math.cos(pitch))
   return p
@@ -121,26 +180,15 @@ function knee(hip: Joint, ankle: Joint, yaw: number) {
   const line = axis(hip, ankle)
   const d = norm(line)
   const pole = direction(yaw)
-  pole.y = lerp(-0.32, 0.45, ramp(-line.z, 32, 80))
+  pole.y = lerp(-0.32, 0.45, ramp(-line.z, -65, 105))
   const along = (pole.x * line.x + pole.y * line.y + pole.z * line.z) / (d * d)
   const normal = add(pole, line, -along)
   const bend = Math.sqrt(Math.max(0, legBone ** 2 - (d * d) / 4))
   return add(mix(hip, ankle, 0.5), normal, bend / norm(normal))
 }
 
-function extend(
-  start: Joint,
-  yaw: number,
-  s: number,
-  angle: number,
-  depth: number,
-  length: number,
-) {
-  const a = angle * rad
-  const horizontal = s * Math.sin(a) * Math.cos(depth)
-  const p = add(start, across(0, yaw), horizontal * length)
-  p.y += length * Math.cos(a) * Math.cos(depth)
-  return add(p, direction(yaw), length * Math.sin(depth))
+function mixAxes(x: Joint, y: Joint, angle: number) {
+  return add(add(joint(0, 0, 0), x, Math.cos(angle)), y, Math.sin(angle))
 }
 
 function arms(step: MoveSpec, s: number) {
@@ -150,12 +198,25 @@ function arms(step: MoveSpec, s: number) {
   const forearm = arms[i + 1]
   const wrist =
     key === 'vogue' ? -55 : key === 'fan' ? 45 : hand === 'back' ? -17 : hand === 'heart' ? 21 : 0
-  const depth = foot === 'turn' ? 0.94 : forearm < 0 || forearm > 180 ? 0.35 : 0.08
-  return { angle, bend: forearm - angle, depth, wrist, roll: hand === 'back' ? -1 : 1 }
+  let reach = foot === 'turn' ? 0.94 : forearm < 0 || forearm > 180 ? 0.35 : 0.08
+  if (key === 'cross') reach = 0.35 + s * 0.26
+  if (key === 'fan') reach = 0.58
+  const depth = key === 'cross' ? 1.02 + s * 0.1 : angle < 0 ? 0.91 : reach * 0.54
+  const delta = (forearm - angle) * rad
+  const along = Math.cos(reach) * Math.cos(delta)
+  const forward = Math.sin(reach)
+  // Decompose the forearm into elbow flexion and a swivel around the upper arm.
+  const flex = Math.acos(clamp(along * Math.cos(depth) + forward * Math.sin(depth), -1, 1))
+  const swivel = Math.atan2(
+    forward * Math.cos(depth) - along * Math.sin(depth),
+    Math.cos(reach) * Math.sin(delta),
+  )
+  return { angle, flex, swivel, depth, wrist, roll: hand === 'back' ? -1 : 1 }
 }
 
 function arm(
   shoulder: Joint,
+  head: Joint,
   s: number,
   chest: number,
   from: MoveSpec,
@@ -165,25 +226,68 @@ function arm(
   flourish: number,
   profile: number[][],
   lead: number,
+  passage: Passage,
 ) {
+  const prior = arms(passage.prior, s)
   const a = arms(from, s)
   const b = arms(to, s)
-  const early = ramp(u, 0.13, 0.965)
-  const late = ramp(u, 0.24, 0.995)
+  const later = arms(passage.later, s)
+  const swing = arc(u)
+  const flick = passage.pop ? swing * Math.sin(2 * Math.PI * u) : 0
+  const early = phase(u - flick * 0.031, s === lead ? 0.086 : 0.04)
+  const late = phase(u - flick * 0.026, s === lead ? -0.016 : -0.062)
+  const curve = (name: keyof typeof a, time: number) =>
+    flow(passage, time, prior[name], a[name], b[name], later[name])
   const channel = s === lead ? 6 : 8
   const lift = sample(profile[channel], u)
   const curl = sample(profile[channel + 1], u)
-  const upper = lerp(lerp(a.angle, b.angle, early) + lift, 28, fold)
-  const flex = lerp(a.bend, b.bend, late)
-  const bend = lerp(clamp(flex + curl * clamp(flex / 25, -1, 1), -150, 150), -135, fold)
-  const reach = lerp(lerp(a.depth, b.depth, late), 0.81, fold)
-  const hand = u < 0.5 ? from.hand : to.hand
-  const elbow = extend(shoulder, chest, s, upper, reach * 0.54, 77)
-  const wrist = extend(elbow, chest, s, upper + bend + flourish, reach, 72)
+  const point = from.key === 'disco' || to.key === 'disco'
+  const frame = from.key === 'frame' && to.key === 'frame'
+  const ready = from.key === 'rest' && to.key === 'rest' && s === lead
+  const rope = from.foot === 'skip' || to.foot === 'skip'
+  const winding = rope ? arc(phase(u, 0.16)) : 0
+  const flourishUp = ready ? 29 : point ? -13 : frame ? 18 : 0
+  const angle = curve('angle', early) + (lift * 1.65 + flourishUp) * swing - winding * 7
+  const upper = rad * lerp(softLimit(angle, 140, 11), 35 + s * to.side * 8, fold)
+  const depth = lerp(curve('depth', early) + swing * 0.12 + winding * 0.25, 0.44, fold)
+  const cross = lerp(Number(from.key === 'cross'), Number(to.key === 'cross'), ramp(u, 0.18, 0.82))
+  const forwardReach = (1.02 + s * 0.1 * cross) * (1 - ramp(upper, -0.19, 0.56))
+  const reach = softMax(depth, forwardReach, 0.18)
+  const curlUp = ready ? 43 : point ? 24 : 11
+  const flexion = curve('flex', late) + (curl + curlUp) * swing * rad + flourish * 0.38
+  const flex = lerp(clamp(flexion, 0, 2.54), 2.14 - s * to.side * 0.12, fold)
+  const swivel = lerp(clamp(curve('swivel', late), 0, Math.PI), 2.22, fold)
+  const out = across(0, chest)
+  const forward = direction(chest)
+  const radial = add(joint(0, Math.cos(upper), 0), out, s * Math.sin(upper))
+  const tangent = add(joint(0, -Math.sin(upper), 0), out, s * Math.cos(upper))
+  const upperArm = mixAxes(radial, forward, reach)
+  const normal = mixAxes(forward, radial, -reach)
+  const lowerArm = mixAxes(upperArm, mixAxes(tangent, normal, swivel), flex)
+  const elbow = add(shoulder, upperArm, 77)
+  const palm = add(elbow, lowerArm, 95)
+  const nearHead = 1 - ramp(norm(axis(head, palm)), 36, 91)
+  const reachIn = axis(shoulder, palm)
+  const acrossBody = 1 - ramp(Math.abs(dot(reachIn, out) + s * 48), 16, 75)
+  const inFront = acrossBody * (1 - ramp(dot(reachIn, forward), 20, 78)) * ramp(reachIn.y, -25, 25)
+  const besideEar = 1 - ramp(norm(axis(head, add(elbow, lowerArm, 36))), 55, 86)
+  const outward = add(lowerArm, out, s * (nearHead * 0.6 + besideEar * 0.55))
+  // Pass the right wrist in front of the left when crossing the arms.
+  const crossing = s > 0 && (from.key === 'cross' || to.key === 'cross')
+  const over = crossing ? (1.12 * swing) / (0.2 + 0.8 * swing) : 0
+  const forearm = unit(add(outward, forward, inFront * 0.52 + nearHead * 0.43 + over))
+  const wrist = add(elbow, forearm, 72)
+  const release = ramp(late, 0.18, 0.87)
+  const finger = (...types: Hand[]) =>
+    lerp(Number(types.includes(from.hand)), Number(types.includes(to.hand)), release)
   const glove = {
-    hand,
-    roll: lerp(a.roll, b.roll, late),
-    bend: rad * (lerp(a.wrist, b.wrist, late) + flourish),
+    axis: joint(s * tangent.x, s * tangent.y, s * tangent.z),
+    hand: release < 0.5 ? from.hand : to.hand,
+    roll: lerp(a.roll, b.roll, release),
+    bend: rad * (curve('wrist', late) + 15 * flick) + flourish,
+    grip: lerp(finger('point', 'heart', 'fist'), 0.84, fold),
+    point: finger('point') * (1 - fold),
+    heart: finger('heart') * (1 - fold),
   }
   return { limb: [shoulder, elbow, wrist] as Limb, glove }
 }
@@ -201,7 +305,7 @@ function spinFoot(
   const foot = blendFoot(base, support, fold)
   foot.yaw += hipYaw
   if (s === -dir) return foot
-  const raised = sample(motion.pivot[0], progress)
+  const raised = sample(profiles.pivot[0], progress)
   const pivot = joint(-dir * 62, 0, 30)
   const contact = add(add(pivot, across(0, hipYaw), s * 51), direction(hipYaw), 19)
   contact.y = -30 - Math.max(0, raised) * 0.71
@@ -210,15 +314,22 @@ function spinFoot(
   return foot
 }
 
-function airborne(step: MoveSpec, seconds: number, s: number, base: Shoe) {
-  if (step.foot !== 'jump' && step.foot !== 'skip') return base
-  const top = step.foot === 'skip' ? 25 : 47
-  const height = Math.max(0, top - 1350 * seconds ** 2)
-  const lift = height / top
+function leap(step: MoveSpec, seconds: number) {
   const skip = step.foot === 'skip'
+  const jumping = skip || step.foot === 'jump'
+  const duration = skip ? 0.17 : 0.225
+  const lift = jumping ? Math.max(0, 1 - (seconds / duration) ** 2) ** 2 : 0
+  const height = lift * (skip ? 25 : 47)
+  const compression = jumping ? arc((seconds - duration * 0.44) / (skip ? 0.27 : 0.37)) : 0
+  return { height, lift, compression, skip, side: step.side }
+}
+
+function airborne(flight: ReturnType<typeof leap>, s: number, base: Shoe) {
+  const { skip, side, lift, height } = flight
+  if (!lift) return base
   const foot = shoe(s, skip ? 64 : 120, skip ? 14 : 32, skip ? 35 : 45, 0, skip ? 23 : 13)
   const pose = blendFoot(base, foot, lift)
-  pose.contact.y -= height + (skip && step.side === s ? lift * 46 : 0)
+  pose.contact.y -= height + (skip && side === s ? lift * 46 : 0)
   return pose
 }
 
@@ -250,81 +361,106 @@ export function perform(
   seconds: number,
   style: Groove,
   lead: number,
+  passage: Passage = { prior: from, later: to, incoming: 0, outgoing: 0 },
 ): Pose {
   const u = clamp(t)
-  const blend = ramp(u, 0.06, 0.93)
+  const envelope = arc(u)
+  const swing = Math.sin(2 * Math.PI * u) * envelope
+  const profile = profiles[style]
+  const prior = position(passage.prior)
   const a = position(from)
   const b = position(to)
-  const profile = motion[style]
+  const later = position(passage.later)
   const spin = to.foot === 'spin'
-  const turning = spin ? ramp(u, 0.18, 0.82) : 0
-  const gather = spin ? ramp(u, 0.01, 0.26) * (1 - ramp(u, 0.77, 0.99)) : 0
-  const wave = Math.sin(u * 2 * Math.PI)
+  const turning = spin ? ramp(u, 0.095, 0.905) : 0
+  const gather = spin ? ramp(u, 0, 0.31) * (1 - ramp(u, 0.69, 1)) : 0
+  const land = leap(from, u * seconds)
+  const jump = leap(to, (1 - u) * seconds)
+  const flight = jump.lift ? jump : land
   const transfer = from.side !== to.side && from.foot !== 'plant' && to.foot !== 'plant'
-  const jump = to.foot === 'jump' || to.foot === 'skip'
-  const land = from.foot === 'jump' || from.foot === 'skip'
-  const takingOff = jump && (!land || u >= 0.5)
-  const jumpStep = takingOff ? to : from
-  const flight = takingOff ? (1 - u) * seconds : land ? u * seconds : Infinity
-  const accent = (i: number) => sample(profile[i], u) * (i === 1 ? 1 : lead) * (1 - gather) * 0.65
-  const turn = (i: number) => sample(motion.pivot[i], turning) * to.side
-  const hips = rad * (lerp(a.hips, b.hips, blend) * (1 - gather) + turn(2) + accent(2))
-  const chest = rad * (lerp(a.chest, b.chest, blend) * (1 - gather) + turn(3) + accent(3))
-  const face =
-    rad *
-    (lerp(a.head, b.head, ramp(u, 0.03, 0.83)) +
-      to.side * 360 * ramp(turning, 0.24, 0.73) +
-      accent(3) * 0.4)
+  const accent = (i: number) =>
+    sample(profile[i], u) * (i === 1 ? 1 : lead) * (1 - gather) * envelope
+  const turn = (i: number) => (sample(profiles.pivot[i], turning) * 0.4 + turning * 216) * to.side
+  const yaw = (key: keyof typeof a, advance: number) =>
+    flow(passage, phase(u, advance), prior[key], a[key], b[key], later[key]) * (1 - gather)
+  const hipTurn = rad * turn(2)
+  const hips =
+    hipTurn + rad * (yaw('hips', 0.06) + accent(2) + swing * lead * (passage.pop ? 5 : 9))
+  const chest =
+    rad * (yaw('chest', 0.014) + turn(3) + accent(3) - swing * lead * (passage.pop ? 11 : 7))
+  const spot = spin ? to.side * 360 * ramp(phase(u, 0.016), 0.14, 0.84) : 0
+  const face = rad * (yaw('head', 0.1) + spot + accent(3) * 0.4 + swing * lead * 3)
   const feet = (s: number) => {
     let foot = stride(from, to, s, u)
-    if (spin) foot = spinFoot(s, to.side, foot, turning, hips, gather)
-    if (jump || land) foot = airborne(jumpStep, flight, s, foot)
-    if (!spin && !jump && !land && from.foot === 'plant' && to.foot === 'plant' && s === lead) {
-      const spring = clamp(sample(profile[5], u) / 100)
-      foot.contact.y -= spring * 23
-      foot.pitch += spring * 0.32
+    if (spin) foot = spinFoot(s, to.side, foot, turning, hipTurn, gather)
+    if (s === lead && from.foot === 'plant' && to.foot === 'plant') {
+      const roll = clamp(sample(profile[5], u) / 100) * envelope
+      foot.pitch += roll * 0.42
     }
-    return foot
+    return airborne(flight, s, foot)
   }
-  const left = feet(-1),
-    right = feet(1)
+  const left = feet(-1)
+  const right = feet(1)
   const ankles = [ankle(left), ankle(right)]
-  const weight = transfer ? ramp(u, 0.21, 0.77) : blend
-  const center = lerp(from.weight, to.weight, weight)
-  const height =
-    jump || land ? Math.max(0, (jumpStep.foot === 'jump' ? 47 : 25) - 1350 * flight ** 2) : 0
-  const soften = (s: number) => Math.max(0, 1 - Math.abs(flight - s) / 0.16)
-  const landing = 32 * soften(0.235)
-  const drop = lerp(from.sink, to.sink, blend) + accent(1) + 8 * wave ** 2 + landing - height
-  const base = joint(lerp(center, -to.side * 56, gather) + accent(0), -217 + drop, 0)
-  base.y = lerp(base.y, -188 + sample(motion.pivot[1], turning), gather)
+  const body = (key: 'weight' | 'sink' | 'lean', time: number) =>
+    flow(passage, time, passage.prior[key], from[key], to[key], passage.later[key])
+  const travel = transfer ? u - swing * 0.075 : u
+  const center = body('weight', travel)
+  const cushion =
+    land.compression * (land.skip ? 14 : 26) + jump.compression * (jump.skip ? 13 : 24)
+  const dip = envelope * (transfer ? 10 : 5) + 4 * Math.sin(2 * Math.PI * u) ** 2
+  const sink = body('sink', u)
+  const drop = sink + accent(1) * 0.85 + dip + cushion - flight.height
+  const warmup = from.key === 'rest' && to.key === 'rest'
+  const sway = center + accent(0) + lead * (warmup ? 26 * envelope : swing * (passage.pop ? 7 : 12))
+  const balance = Math.sign(sway) * softLimit(Math.abs(sway), 62, 16)
+  const base = joint(lerp(balance, -to.side * 56, gather), -217 + drop, 0)
+  base.y = lerp(base.y, -193 + sample(profiles.pivot[1], turning) * 0.62, gather)
   base.z = lerp(0, 19, gather)
-  const roll = rad * accent(4)
-  const delta = across(-roll * 0.5, hips)
+  const roll =
+    rad * (accent(4) + swing * lead * (passage.pop ? 7 : 5) + center * 0.07) * (1 - gather)
+  const delta = across(-roll * 0.6, hips)
   for (const [i, p] of ankles.entries()) {
     const s = i ? 1 : -1
     const h = add(base, delta, s * 30)
     const flat = (p.x - h.x) ** 2 + (p.z - h.z) ** 2
-    base.y = Math.max(base.y, p.y - s * 30 * delta.y - Math.sqrt(Math.max(0, 225 ** 2 - flat)))
+    const limit = p.y - s * 30 * delta.y - Math.sqrt(Math.max(0, 224 ** 2 - flat))
+    // Give the hip a soft stop before the knee would lock straight.
+    base.y = softMax(base.y, limit, 18)
   }
-  const tilt = rad * lerp(from.lean, to.lean, blend) * (1 - gather) + roll * 0.46
-  const neck = add(base, joint(Math.sin(tilt), -Math.cos(tilt), 0), 132)
+  const tilt = rad * body('lean', phase(u, -0.045)) * (1 - gather) + roll * 0.39
+  const pitch = rad * (sink * 0.24 + cushion * 0.42 + 4 * swing)
+  const spine = mixAxes(joint(Math.sin(tilt), -Math.cos(tilt), 0), direction(chest), pitch)
+  const neck = add(base, unit(spine), 132)
+  const head = add(add(neck, joint(Math.sin(tilt), -Math.cos(tilt), 0), 60), direction(face), 8)
+  const nod = pitch * 0.4 + rad * (4 * swing + accent(1) * 0.24)
   const rope = to.foot === 'skip' || from.foot === 'skip'
-  const flourish = rope ? wave * 31 : wave * 6
+  const flourish = rad * swing * (rope ? 33 : 11)
   const half = (s: number) => {
     const shoe = s < 0 ? left : right
     const foot = ankles[s < 0 ? 0 : 1]
     const hip = add(base, delta, 30 * s)
-    const relative = Math.atan2(Math.sin(shoe.yaw - hips), Math.cos(shoe.yaw - hips))
-    const kneeYaw = hips + relative * lerp(0.44, 1, ramp(drop, 20, 44))
+    const kneeYaw = lerp(hips, shoe.yaw, lerp(0.44, 1, ramp(sink, 20, 44)))
     const leg: Limb = [hip, knee(hip, foot, kneeYaw), foot]
     const shoulder = add(neck, across(tilt + roll, chest), s * 48)
-    const { limb, glove } = arm(shoulder, s, chest, from, to, u, gather, flourish, profile, lead)
+    const { limb, glove } = arm(
+      shoulder,
+      head,
+      s,
+      chest,
+      from,
+      to,
+      u,
+      gather,
+      flourish,
+      profile,
+      lead,
+      passage,
+    )
     return { arm: limb, leg, details: { shoe, glove } }
   }
-  const l = half(-1),
-    r = half(1)
-  const head = add(add(neck, joint(Math.sin(tilt), -Math.cos(tilt), 0), 60), direction(face), 8)
+  const l = half(-1)
+  const r = half(1)
   return {
     leftArm: l.arm,
     rightArm: r.arm,
@@ -332,6 +468,6 @@ export function perform(
     rightLeg: r.leg,
     head,
     tilt,
-    details: { hips, chest, face, left: l.details, right: r.details },
+    details: { hips, chest, face, nod, pitch, left: l.details, right: r.details },
   }
 }
