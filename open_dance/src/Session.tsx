@@ -12,7 +12,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { best, bestKey, clock, music, playMusic, songs, stage } from './catalog'
 import { demoPair } from './coach'
@@ -53,6 +53,7 @@ type Props = {
 }
 
 const startGesture = { name: '举手开场', pose: target('raise') }
+const maxStartLagMs = 500
 
 function simulate(judge: Judge, time: number, beat: number) {
   const index = judge.cues.findIndex((c) => c.beat > beat)
@@ -73,6 +74,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const [chained, setChained] = useState(false)
   const [rest, setRest] = useState(false)
   const remainingRest = useRef(0)
+  const restFrame = useRef<{ pair: Players; time: number } | null>(null)
   const [reading, setFrame] = useState<Players | null>(null)
   const [playerMode, setPlayerMode] = useState<PlayerMode>('auto')
   const [scoring, setScoring] = useState<Scoring>('relaxed')
@@ -127,7 +129,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     if (mode === 'local' && (configuring || state === 'playing'))
       portraits.current.observe(pair, duo, now)
     // Let a slow camera preview and start manually without acting on a stale gesture.
-    if (state !== 'playing' && latency >= 500) {
+    if (state !== 'playing' && latency >= maxStartLagMs) {
       if (!resting) setFrame(pair)
       return
     }
@@ -195,7 +197,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       setHolding(0)
     }
     last.current = now
-    if (resting) return
+    if (resting) {
+      restFrame.current = { pair, time: now - latency }
+      return
+    }
     const positioned = duo && !configuring ? partners.current.place(pair, now) : pair
     setFrame(positioned)
     if (state === 'playing' && audio.current!.readyState >= 3) {
@@ -242,6 +247,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       if (action === 'start' && state === 'setup' && ready) start(mode, recovering)
       if (action === 'pause' && state === 'playing') pause()
       if (action === 'camera-lost' || action === 'camera-loading') {
+        restFrame.current = null
         setPhoneHint(
           action === 'camera-lost' ? '请在手机上检查摄像头或重试' : '手机正在启动动作识别…',
         )
@@ -263,7 +269,8 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   )
   const status = remote ? phone.status : cam.status
   const ready = !status && reading !== null
-  const showPreview = state === 'setup' || (showSelf && state !== 'result')
+  const continuing = configuring && chained && counting && !seconds && !status && !phoneHint
+  const showPreview = !continuing && (state === 'setup' || (showSelf && state !== 'result'))
   const localPreview = local && showPreview && (cam.streaming || (practice && state === 'playing'))
   const shared = remote && !status && phone.preview !== null
   const phonePreview = shared && showPreview
@@ -327,6 +334,14 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const advancePlaylist = useEffectEvent(() => {
     if (resting && counting && nextTrack) prepare(nextTrack, true, 0)
   })
+
+  // Start with the new audio source before the next paint if the camera is current.
+  useLayoutEffect(() => {
+    const frame = restFrame.current
+    if (continuing && frame && performance.now() - frame.time < maxStartLagMs)
+      start(mode, false, frame.pair)
+  }, [continuing])
+
   useEffect(() => {
     if (!resting || !counting) return
     const end = performance.now() + remainingRest.current
@@ -386,13 +401,14 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     setState('setup')
     setError('')
     if (remote) {
-      setPhoneHint('')
+      if (delay) setPhoneHint('')
       if (phone.status) phone.refresh()
       else phone.peer.current?.send({ action: 'setup' })
     }
   }
 
   function start(next: Mode, resume = false, seen = players) {
+    restFrame.current = null
     const player = audio.current!
     player.volume = track.volume
     const now = performance.now()
@@ -625,7 +641,25 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             aria-label="双人模拟动作"
           />
         )}
-        {state === 'setup' && (
+        {continuing && (
+          <section className={ready ? 'sheet' : undefined} role="status">
+            <div className="kicker">下一首 · {track.title}</div>
+            {ready && (
+              <>
+                <p>镜头延迟较高，恢复后自动播放。</p>
+                <div className="twins">
+                  <button className="primary" onClick={() => start(mode)}>
+                    手动开始
+                  </button>
+                  <button className="secondary" onClick={exit}>
+                    返回曲库
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+        {state === 'setup' && !continuing && (
           <section
             className={
               'setup-panel' + (mirror ? '' : ' sheet') + (mode === 'choose' ? '' : ' calibration')

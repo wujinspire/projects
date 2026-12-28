@@ -19,6 +19,17 @@ async function finish(page: Page) {
   await expect(page.locator('.game.result')).toBeVisible()
 }
 
+async function watchTransition(page: Page) {
+  await page.evaluate(() => {
+    function check() {
+      if (document.querySelector('.game.setup .setup-panel'))
+        document.body.dataset.setupFlash = 'yes'
+      if (!document.querySelector('.game.playing')) requestAnimationFrame(check)
+    }
+    requestAnimationFrame(check)
+  })
+}
+
 test('Regular and K-pop shelves hide archived links and preserve the active playlist', async ({
   page,
 }) => {
@@ -83,9 +94,11 @@ test('Phone starts and chains hands-free, with the private portrait kept on that
   await expect(button(phone, '恢复连播')).toBeInViewport({ ratio: 1 })
   await expect(button(phone, '结束连接')).toBeInViewport({ ratio: 1 })
   await phone.setViewportSize({ width: 390, height: 844 })
+  await watchTransition(page)
   await button(phone, '恢复连播').click()
   await expect(page).toHaveURL(/song=2$/, { timeout: 25000 })
   await expect(page.locator('.game.playing')).toBeVisible()
+  expect(await page.locator('body').getAttribute('data-setup-flash')).toBeNull()
   await expect(phone.locator('img.portrait')).toHaveCount(0)
   await expect(page.locator('.total')).toHaveCount(1)
   await expect(page.locator('.total')).not.toHaveText('00000')
@@ -93,6 +106,17 @@ test('Phone starts and chains hands-free, with the private portrait kept on that
   for (const tab of [phone, page]) {
     expect(await tab.evaluate(() => JSON.stringify(localStorage))).not.toContain('data:image/')
   }
+  await finish(page)
+  await phone.locator('video').evaluate((video: HTMLVideoElement) => {
+    const stream = video.srcObject as MediaStream
+    stream.getVideoTracks()[0].dispatchEvent(new Event('ended'))
+  })
+  await expect(page).toHaveURL(/song=3$/, { timeout: 20000 })
+  await expect(page.getByText('请在手机上检查摄像头或重试')).toBeVisible()
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true)
+  await button(phone, '重试').click()
+  await expect(page.locator('.game.playing')).toBeVisible()
+  await expect(page.locator('.total')).not.toHaveText('00000')
   await finish(page)
   await button(phone, '关闭镜头').click()
   await expect(phone.locator('video')).toHaveJSProperty('srcObject', null)
@@ -104,6 +128,7 @@ test('Gestures cannot interrupt a song, held final pose cannot restart, X then w
   page,
   context,
 }) => {
+  test.setTimeout(90_000)
   await context.grantPermissions(['camera'])
   await page.goto('/')
   await page.evaluate(
@@ -136,8 +161,10 @@ test('Gestures cannot interrupt a song, held final pose cannot restart, X then w
           const body = structuredClone(poses[action] ?? poses.open)
           if (action === 'wave') body.rightArm[2].x += 110 * Math.sin(time / 170)
           const frame = action === 'absent' ? empty : { body, face: true, facing: true, x: 0.45 }
-          const delay = document.querySelector('.playing') ? 650 : 0
-          this.onmessage({ data: { time: time - delay, frame, partner: empty } })
+          const delay = document.querySelector('.playing') || document.body.dataset.late ? 650 : 0
+          const send = () => this.onmessage({ data: { time: time - delay, frame, partner: empty } })
+          if (action === 'absent' && document.querySelector('.game.setup')) setTimeout(send, 180)
+          else send()
         }
         terminate() {}
       }
@@ -194,8 +221,20 @@ test('Gestures cannot interrupt a song, held final pose cannot restart, X then w
   await expect(page.getByText('10 秒后自动播放下一首')).toBeVisible()
   await expect(page.getByText(/未拍到清晰头像/)).toBeVisible()
   await expect(page.getByText('5 秒后自动播放下一首')).toBeVisible()
+  await watchTransition(page)
   await expect(page).toHaveURL(/song=4$/)
   await expect(page.locator('.game.playing')).toBeVisible()
+  expect(await page.locator('body').getAttribute('data-setup-flash')).toBeNull()
   expect(Date.now() - finished).toBeGreaterThan(8900)
   expect(Date.now() - finished).toBeLessThan(12500)
+
+  await finish(page)
+  await expect(page.getByText('5 秒后自动播放下一首')).toBeVisible()
+  await page.evaluate(() => (document.body.dataset.late = '1'))
+  await expect(page).toHaveURL(/song=5$/)
+  await expect(page.getByText('镜头延迟较高，恢复后自动播放。')).toBeVisible()
+  await expect(page.locator('.setup-panel')).toHaveCount(0)
+  await expect(page.locator('audio')).toHaveJSProperty('paused', true)
+  await page.evaluate(() => delete document.body.dataset.late)
+  await expect(page.locator('.game.playing')).toBeVisible()
 })
