@@ -11,9 +11,12 @@ from pathlib import Path
 from zipfile import ZipFile
 
 SITES = ("FTP", "ABS")
-POST = {"R:II:IR", "F::IC", "T:O:IC", "R:IX:OC", "R:XX:IR", "R:XX:OC"}
-TURN = {"T:X:IR", "T:I:IR"}
 PLAYER_HANDS = (3_016_723, 2_116_823)
+CBET_BANDS = (
+    ("BTNvBB", "F::IR", "middle", 0, 0.675),
+    ("BTNvBB", "F::IR", "middle", 0.675, math.inf),
+)
+CBET_COUNTS = ((159, 250, 193), (84, 115, 119))
 
 
 def hands(archive: ZipFile, site: str) -> Iterator[dict]:
@@ -79,7 +82,7 @@ def streets(hand: dict) -> Iterator[tuple]:
             role = ("O" if seat == oop else "I") + ("R" if seat == opener else "C")
             tag = f"{street}:{line}:{role}"
             if a[1] == "cc":
-                yield (*positions, tag, board, None, "", None)
+                yield (*positions, tag, board, None, "")
                 continue
             amount = 2 * float(a[2])
             if i >= len(actions):
@@ -88,15 +91,7 @@ def streets(hand: dict) -> Iterator[tuple]:
             i += 1
             if response[0] != f"p{other}" or response[1] not in ("cc", "cbr", "f"):
                 return
-            min_raise = None
-            if (
-                tag == "F::IR"
-                and response[1] == "cbr"
-                and float(response[2]) == 2 * float(a[2])
-                and i < len(actions)
-            ):
-                min_raise = actions[i].split()[1]
-            yield (*positions, tag, board, amount / pot, response[1], min_raise)
+            yield (*positions, tag, board, amount / pot, response[1])
             if response[1] != "cc":
                 return
             code = role[0]
@@ -115,203 +110,260 @@ def other_turn(board: str) -> bool:
     )
 
 
-def prior_actions(
-    hand: dict,
-    daily: dict,
-    steals: list,
-) -> None:
-    """Save day-level histories and the opportunities to open first in to exactly 3 BB."""
-    names = hand["players"]
-    n = len(names)
-    day = hand["day"]
-    stacks = hand["starting_stacks"]
-    first = [a.split() for a in hand["actions"][n:2 * n]]
-    order = [*range(2, n), 0, 1]
-    # A big-blind walk ends after n-1 decisions, sometimes followed by a show.
-    walk = len(first) >= n - 1 and all(a[1] == "f" for a in first[:n - 1])
-    if walk:
-        first = first[:n - 1]
-        daily[names[1], day]
-    if len(first) != n - int(walk):
-        return
-    if any(move[0] != f"p{seat + 1}" for seat, move in zip(order, first)):
-        return
-    raised = active = False
-    for i, (player, move) in enumerate(zip(order, first)):
-        if not active and player in (n - 1, 0):
-            blinds = (0, 1) if player == n - 1 else (1,)
-            if all(25 <= min(stacks[player], stacks[b]) <= 100 for b in blinds):
-                opened = move[1] == "cbr" and float(move[2]) == 1.5
-                folded = all(a[1] == "f" for a in first[i + 1:])
-                steals.append((tuple(names[b] for b in blinds), day, opened, folded))
-        stats = daily[names[player], day]
-        stats[0] += 1
-        stats[1] += move[1] == "cbr" or (move[1] == "cc" and (player != 1 or raised))
-        active |= move[1] != "f"
-        raised |= move[1] == "cbr"
-
-
-def summarize(
-    archive: ZipFile,
-    site: str,
-    filters: dict,
-) -> dict:
-    """Count opportunities N, supported actions n and immediate folds f."""
-    counts: dict = defaultdict(lambda: {"N": 0, "n": 0, "f": 0})
-    daily: dict = defaultdict(lambda: [0, 0])
-    steals: list = []
-    records = seats = 0
-
-    def count(key: str, used: bool, folded: bool) -> None:
-        counts[key]["N"] += 1
-        counts[key]["n"] += int(used)
-        counts[key]["f"] += int(used and folded)
-
-    for hand in hands(archive, site):
-        records += 1
-        seats += len(hand["players"])
-        prior_actions(hand, daily, steals)
-        for opener, caller, tag, board, size, reply, min_raise in streets(hand):
-            for key, texture, lo, hi in filters.get((opener + "v" + caller, tag), []):
-                if lo is not None and (size is None or not lo <= size <= hi):
-                    continue
-                if matches(board, texture):
-                    counts[key]["N"] += 1
-            medium = size is not None and 0.4 <= size <= 0.8
-            if tag in POST or (tag in TURN and other_turn(board)):
-                count(tag, medium, reply == "f")
-            if tag == "F::IR" and medium:
-                count("XR_2x", min_raise is not None, min_raise == "f")
-
-    past: dict[tuple[str, int], float] = {}
-    totals: dict = defaultdict(lambda: [0, 0])
-    for (name, day), (n, k) in sorted(daily.items()):
-        prev = totals[name]
-        if prev[0] >= 50:
-            past[name, day] = prev[1] / prev[0]
-        prev[0] += n
-        prev[1] += k
-    for blinds, day, opened, folded in steals:
-        if not all((name, day) in past for name in blinds):
-            continue
-        rate = max(past[name, day] for name in blinds)
-        if rate > 0.3:
-            count("SB_loose" if len(blinds) == 1 else "BTN_loose", opened, folded)
-        elif len(blinds) == 1 and rate <= 0.2:
-            count("SB_tight", opened, folded)
-    return {"hands": records, "player_hands": seats, "spots": dict(counts)}
-
-
 def matches(board: str, texture: str) -> bool:
-    """Map an observed board to the same texture as the example."""
+    """Match real boards to the representative texture used in the question."""
     ranks = ["23456789TJQKA".index(c) + 2 for c in board[::2]]
     flop = ranks[:3]
     high = max(flop)
     suits = board[1::2]
     colors = len(set(suits[:3]))
     distinct = len(set(flop))
-    if texture == "all":
-        return True
-    if texture == "brick":
-        return colors == 2 and max(Counter(suits).values()) == 2
-    if texture in ("clean", "pair_river"):
-        return max(Counter(suits).values()) < 3 and (len(set(ranks)) == 5) == (texture == "clean")
-    if texture == "paired":
-        return distinct == 2
+    if texture == "clean":
+        return max(Counter(suits).values()) < 3 and len(set(ranks)) == 5
+    if texture == "paired_river":
+        return max(Counter(suits).values()) < 3 and len(set(ranks)) == 4
+    if texture == "flush_river":
+        return suits[:-1].count(suits[-1]) == 2 and len(set(ranks)) == 5
+    if texture.startswith("low_turn_"):
+        category = "pair" if distinct == 2 else "rainbow" if colors == 3 else "two"
+        return (
+            texture == "low_turn_" + category
+            and (distinct == 2 or (distinct == 3 and colors >= 2))
+            and other_turn(board)
+        )
+    if texture == "overcard":
+        return ranks[3] > high and suits[:3].count(suits[-1]) < 2
+    if texture == "top_pair":
+        return ranks[3] == high
+    if texture == "flush_turn":
+        return suits[:3].count(suits[-1]) == 2 and ranks[3] not in flop
     if texture in ("low_pair", "high_pair"):
         return distinct == 2 and colors == 3 and (sorted(flop)[1] >= 11) == (texture == "high_pair")
     if distinct != 3:
         return False
-    if texture == "mono":
-        return colors == 1
-    if texture == "dry_mid":
-        return colors == 3 and 9 <= high <= 12
     if texture in ("dry_a", "dry_k"):
         expected = 14 if texture == "dry_a" else 13
         return colors == 3 and sorted(flop)[1] <= 10 and high == expected
-    if colors != 2:
-        return False
-    if texture == "low":
-        return high <= 9
     if texture == "connected":
-        return high <= 10 and high - min(flop) <= 4
-    if texture == "two_high":
-        return high >= 13
-    if texture == "rise":
-        return high <= 9 and ranks[3] > high
-    if texture == "top_pair":
-        return ranks[3] == high
-    if texture == "flush":
-        return suits[:3].count(suits[3]) == 2 and ranks[3] not in flop
-    if texture == "low_turn":
-        return other_turn(board)
+        return colors == 2 and high <= 10 and high - min(flop) <= 4
+    if texture == "middle":
+        return colors == 2 and 10 <= high <= 12 and high - min(flop) > 4
+    if texture == "high":
+        return colors == 2 and high >= 13
     raise ValueError(texture)
 
 
-def read_bank() -> list[dict]:
+def summarize(
+    rows: Iterator[tuple],
+    rules: set[tuple],
+) -> dict:
+    """Count opportunities, bets and the responses to bets in each size band."""
+    filters = defaultdict(list)
+    counts = {rule: [0, 0, 0, 0, 0] for rule in rules}
+    for rule in rules:
+        filters[rule[:2]].append(rule)
+    for players, tag, board, size, reply in rows:
+        for rule in filters.get((players, tag), ()):
+            _, _, texture, lo, hi = rule
+            if not matches(board, texture):
+                continue
+            sample = counts[rule]
+            sample[0] += 1
+            if size is not None:
+                sample[1] += 1
+                if lo <= size < hi:
+                    sample[("f", "cc", "cbr").index(reply) + 2] += 1
+    return counts
+
+
+def observations(
+    archive: ZipFile,
+    site: str,
+) -> Iterator[tuple]:
+    records = seats = 0
+    for hand in hands(archive, site):
+        records += 1
+        seats += len(hand["players"])
+        for opener, caller, tag, board, size, reply in streets(hand):
+            yield opener + "v" + caller, tag, board, size, reply
+    i = SITES.index(site)
+    assert (records, seats) == ((454133, 320093)[i], PLAYER_HANDS[i])
+    print(f"{site}  {records:,} deals, {seats:,} player hands")
+
+
+def read_bank(name: str = "lessons") -> list[dict]:
     text = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
-    return json.JSONDecoder().raw_decode(text.split("const lessons = ", 1)[1])[0]
+    return json.JSONDecoder().raw_decode(text.split(f"const {name} = ", 1)[1])[0]
 
 
-def check_card(q: dict) -> float:
-    """Check card legality, decision margins and recompute the priority."""
-    text = q["hand"] + q["board"]
+def check_cards(
+    hand: str,
+    board: str,
+) -> None:
+    text = hand + board
     cards = re.findall(r"[2-9TJQKA][cdhs]", text)
-    assert "".join(cards) == text and len(set(cards)) == len(cards)
-    assert len(q["hand"]) == 4 and len(q["lines"]) == {2: 1, 5: 2, 6: 3, 7: 4}[len(cards)]
-    assert len(q["actions"]) == len(q["ev"]) >= 2
-    best, second, *_ = sorted(q["ev"], reverse=True)
-    assert best - second > 0.04 and best > q["ev"][q["trap"]]
-    assert 0 < q["weight"] <= 1 and q["loss"] > 0
-    rule = q.get("rule")
-    if isinstance(rule, list):
-        assert matches(q["board"], rule[2])
-    if "panels" in q:
-        rows = q["panels"]
-        assert len({r[0] for r in rows}) == len(rows)
-        weight = sum(w for _, w, _ in rows)
-        regret = sum(v for _, _, v in rows)
-        assert math.isclose(weight / len(rows), q["weight"], abs_tol=1e-7)
-        assert math.isclose(regret / weight, q["loss"], abs_tol=1e-5)
+    assert len(hand) == 4 and "".join(cards) == text and len(set(cards)) == len(cards)
+
+
+def check_pattern(q: dict) -> None:
+    """Check peer counts and the consistency of all displayed solver comparisons."""
+    p = q["pattern"]
+    assert q["family"] == p["name"] and 0 < q["combos"] <= p["hands"] + 1
+    assert p["groups"] >= 1 and 1 <= p["support"] <= p["hands"]
+    for row in [p["policy"], q["mix"]]:
+        assert len(row) == len(q["actions"])
+        assert all(0 <= x <= 1 for x in row) and abs(sum(row) - 1) < 0.0001
+    for part in [p, p.get("across", {})]:
+        if validation := part.get("validation"):
+            assert validation["n"] >= 8
+            assert 0 <= validation["group"] <= 1 and 0 <= validation["all"] <= 1
+        if test := part.get("contrast"):
+            a, b = test["rates"]
+            assert min(test["counts"]) >= 4 and len(test["labels"]) == 2
+            assert 0 <= a <= 1 and 0 <= b <= 1 and abs(a - b) >= 0.14999
+            if "usable" in part:
+                assert sum(test["counts"]) == part["usable"] >= 20
+                assert abs(a - b) >= 0.19999
+    if not (across := p.get("across")):
+        return
+    assert 0 <= across["count"] <= across["usable"] < across["total"]
+    assert across["usable"] >= 2
+    assert 0 <= across["changed"] <= across["usable"]
+    assert 0 <= across["silhouette"] <= 1
+    if across["count"] >= 2:
+        assert 0 <= across["rate"] <= 1
     else:
-        bets, folds = map(sum, zip(*q["observed"]))
-        rate = folds / bets
-        if q["id"] == "XR_2x":
-            take, risk = 8.8 * 0.95, 6.6
-        else:
-            take, risk = 1.5, 2.5 if q["hero"] == "SB" else 3.0
-            assert math.isclose(q["weight"], 72 / 1326, abs_tol=1e-8)
-        net = rate * take - (1 - rate) * risk
-        assert math.isclose(net, q["ev"][1], abs_tol=1e-5)
-        assert math.isclose(abs(net), q["loss"], abs_tol=1e-6)
+        assert across["rate"] is None
+    assert 1 <= across["clusters"] <= 6
+    assert bool(across["changed"]) == bool(across["flip"])
+    if texture := across.get("texture"):
+        assert len(q["board"]) == 6
+        assert min(texture["counts"]) >= 4 and sum(texture["counts"]) < across["total"]
+        a, b = texture["rates"]
+        assert 0 <= a <= 1 and 0 <= b <= 1 and abs(a - b) >= 0.19999
+    if across["similar"] and across["flip"]:
+        assert across["similar"]["board"] != across["flip"]["board"]
+    if cards := across.get("cards"):
+        assert len(cards) == across["usable"] + 1
+        assert math.isclose(cards[q["board"][-2:]], q["freq"], abs_tol=1e-5)
+        for card, value in cards.items():
+            check_cards(q["hand"], q["board"][:-2] + card)
+            assert 0 <= value <= 1
+        assert q["board"][-2:] not in across["related"]
+        rates = [cards[c] for c in across["related"]]
+    else:
+        flops = across.get("flops", [])
+        for flop, family, value in flops:
+            check_cards(q["hand"], flop)
+            assert len(flop) == 6 and flop != q["board"] and family and 0 <= value <= 1
+        rates = [v for _, _, v in flops]
+    if cards or "flops" in across:
+        assert len(rates) == across["count"]
+        if len(rates) >= 2:
+            assert math.isclose(sum(rates) / len(rates), across["rate"], abs_tol=0.000011)
+    for example in (across["similar"], across["flip"]):
+        if not example:
+            continue
+        board = example["board"]
+        check_cards(q["hand"], board)
+        assert board != q["board"] and len(board) == len(q["board"])
+        if len(board) > 6:
+            assert board[:-2] == q["board"][:-2]
+        ev = example["ev"]
+        assert len(ev) == len(q["ev"]) and ev[example["choice"]] == max(ev)
+    if flip := across["flip"]:
+        best = q["ev"].index(max(q["ev"]))
+        assert flip["choice"] != best and flip["freq"] >= 0.95
+        assert max(flip["ev"]) - flip["ev"][best] >= 0.04999
+
+
+def check_postflop(q: dict) -> float:
+    check_pattern(q)
+    check_cards(q["hand"], q["board"])
+    check_cards(q["alt"]["hand"], q["board"])
+    assert q["hand"] != q["alt"]["hand"]
+    assert len(q["lines"]) == len(q["board"]) // 2 - 1
+    assert matches(q["board"], q["rule"][2])
+    assert q["rule"][1][0] == "FTR"[len(q["lines"]) - 2]
+    assert "prompt" not in q and len(q["lesson"]) <= 60
+    assert 3 <= len(q["actions"]) == len(q["ev"]) == len(q["alt"]["ev"]) <= 4
+    assert all(math.isfinite(x) for x in [*q["ev"], *q["alt"]["ev"]])
+    best, second, *_ = sorted(q["ev"], reverse=True)
+    assert q["ev"][q["trap"]] == second and best - second >= 0.04999
+    assert q["freq"] >= 0.95 and 0 <= q["gap"] < (best - second) / 5
+    if "sensitivity" in q:
+        assert q["panel"] == "cash_Js6h4s" and q["node"].startswith("vs_bet")
+        assert len(q["sensitivity"]) == 2
+        for row in q["sensitivity"]:
+            assert row[0] == 0 and len(row) == len(q["actions"])
+            assert all(math.isfinite(v) for v in row)
+    assert 0 < q["weight"] <= 1 and q["loss"] >= 0.04999 and q["combos"] > 0
+    assert math.isclose(q["weight"] * q["loss"], q["weightedLoss"], abs_tol=1e-7)
+    facing = q["actions"][0] == "弃牌"
+    assert len(q["observed"]) == len(q["samples"]) == len(SITES)
+    for n, (total, bets, fold, call, raise_) in zip(q["samples"], q["observed"]):
+        assert 0 <= fold + call + raise_ <= bets <= total
+        assert n == (fold + call + raise_ if facing else total)
+    pot = 2 * float(q["lines"][0].split("到 ")[1].split("|")[0])
+    pot += (0 if "SB" in (q["hero"], q["villain"]) else 0.5)
+    pot += (0 if "BB" in (q["hero"], q["villain"]) else 1)
+    for line in q["lines"][1:]:
+        if match := re.search(r"下 ([\d.]+)", line):
+            bet = float(match[1])
+            pot += bet * (2 if "跟注" in line else 1)
+    assert math.isclose(pot, q["pot"])
+    if facing:
+        assert q["actions"][1] == "跟注"
+        assert q["rule"][3] <= bet / (pot - bet) < q["rule"][4]
+        if len(q["board"]) == 10:
+            paid = min(4, (pot + bet) * q["rake"])
+            call_ev = q["equity"] * (pot + bet - paid) - bet
+            assert abs(call_ev - q["ev"][1]) < 0.001, (q["id"], call_ev, q["ev"][1])
     return sum(q["samples"]) * 100_000 / sum(PLAYER_HANDS) * q["weight"] * q["loss"]
 
 
-def recount(bank: list[dict], path: str) -> None:
-    filters: dict = defaultdict(list)
-    for q in bank:
-        if isinstance(q.get("rule"), list):
-            players, tag, *rest = q["rule"]
-            filters[players, tag].append((q["id"], *rest))
-    with ZipFile(path) as archive:
-        for i, site in enumerate(SITES):
-            result = summarize(archive, site, filters)
-            assert result["player_hands"] == PLAYER_HANDS[i]
-            assert result["hands"] == (454_133, 320_093)[i]
-            for q in bank:
-                key = q["rule"] if isinstance(q.get("rule"), str) else q["id"]
-                row = result["spots"][key]
-                assert row["N"] == q["samples"][i], (site, key, row["N"], q["samples"][i])
-                if "observed" in q:
-                    assert [row["n"], row["f"]] == q["observed"][i], (site, key)
-            print(f"{site} verified {result['hands']:,} deals", flush=True)
+def verify() -> None:
+    lessons = read_bank()
+    blinds = read_bank("blindHands")
+    ids = {q["id"] for q in lessons}
+    assert {"87", "a7"} <= ids and len(ids) == len(lessons)
+    assert len({(q["board"], q["hand"], tuple(q["lines"])) for q in lessons}) == len(ids)
+    scores = [check_postflop(q) for q in lessons]
+    assert scores == sorted(scores, reverse=True) and min(scores) > 0
+    spots = Counter((q["panel"], q["node"]) for q in lessons)
+    assert min(spots.values()) >= 2
+    for q in lessons:
+        if q["id"] in ("87", "a7"):
+            assert q["pattern"]["across"]["contrast"]
+        if q["id"] == "a9":
+            low, high = q["sensitivity"]
+            assert low[2] > low[1] > 0 and max(high[1:]) < 0
+    groups = set()
+    for q in blinds:
+        hand, code, rate = q["hand"], q["id"], q["open"]
+        check_cards(hand, "")
+        assert code == hand[::2] + ("s" if hand[1] == hand[3] else "o")
+        assert code not in groups and 0 <= rate <= 100
+        groups.add(code)
+    assert {"72o", "76o", "76s", "53s", "54s"} <= groups
+    boards = {q["board"] for q in lessons}
+    flops = {b[:6] for b in boards}
+    print(
+        f"{len(lessons)} decisions on {len(flops)} flops, {len(boards)} boards, "
+        f"{len(spots)} nodes and {len(blinds)} small blind drills"
+    )
+    if len(sys.argv) == 2:
+        rules = {tuple(q["rule"]) for q in lessons} | set(CBET_BANDS)
+        with ZipFile(sys.argv[1]) as archive:
+            for i, site in enumerate(SITES):
+                counts = summarize(observations(archive, site), rules)
+                for q in lessons:
+                    assert counts[tuple(q["rule"])] == q["observed"][i], q["id"]
+                small, large = (counts[rule] for rule in CBET_BANDS)
+                observed = (small[0] - small[1], sum(small[2:]), sum(large[2:]))
+                assert observed == CBET_COUNTS[i], observed
+                print(f"{site}  matched c-bet check / small / large {observed}")
 
 
 if __name__ == "__main__":
-    questions = read_bank()
-    assert len({q["id"] for q in questions}) == len(questions)
-    scored = [(check_card(q), q["id"]) for q in questions]
-    for rank, (score, key) in enumerate(sorted(scored, reverse=True), 1):
-        print(f"{rank:2}  {score:8.4f}  {key}")
-    if len(sys.argv) > 1:
-        recount(questions, sys.argv[1])
+    verify()
