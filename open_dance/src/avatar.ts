@@ -3,6 +3,7 @@ import type { BufferGeometry, Group } from 'three'
 
 import { inks, Part } from './cel'
 import { outfit } from './coach'
+import type { Palette } from './coach'
 import { belt, hand, helmet, pants, sleeve, sneaker, torso } from './costume'
 import type { Point, Pose } from './dance'
 import { clamp } from './rig'
@@ -15,6 +16,29 @@ function orient(part: Group, origin: Vector3, up: Vector3, axis: Vector3) {
   const right = new Vector3().crossVectors(up, forward)
   part.position.copy(origin)
   part.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, up, forward))
+}
+
+export function armRig(palette: Palette, s: number) {
+  const { upper, lower } = sleeve(palette, s)
+  const { palm, fingers, thumb, pose: curl } = hand(palette, s)
+  function update(pose: Pose) {
+    const { glove } = pose.details![s < 0 ? 'left' : 'right']
+    const [shoulder, elbow, wrist] = (s < 0 ? pose.leftArm : pose.rightArm).map(point)
+    const arm = between(shoulder, elbow)
+    const forearm = between(elbow, wrist)
+    const right = point(glove.axis)
+    orient(upper, shoulder, arm, right)
+    // Transport the sleeve frame through the hinge, even when the hand points at the camera.
+    right.applyQuaternion(new Quaternion().setFromUnitVectors(arm, forearm))
+    orient(lower, elbow, forearm, right)
+    palm.position.copy(wrist)
+    palm.quaternion.copy(lower.quaternion)
+    palm.rotateY(s * glove.twist)
+    palm.rotateZ(-s * glove.bend)
+    palm.rotateX(-glove.flex)
+    curl(glove)
+  }
+  return { upper, lower, palm, fingers, thumb, update }
 }
 
 export function avatar(canvas: HTMLCanvasElement, skin: number) {
@@ -35,14 +59,13 @@ export function avatar(canvas: HTMLCanvasElement, skin: number) {
   const waist = belt(palette)
   scene.add(head, jacket, waist)
   const sides = [-1, 1].map((s) => {
-    const { upper, lower } = sleeve(palette, s)
-    const { palm, index, thumb, fingers, heart } = hand(palette, s)
+    const arm = armRig(palette, s)
     const { thigh, shin } = pants(palette, s)
     const foot = sneaker(palette)
-    scene.add(upper, lower, palm, thigh, shin, foot)
+    scene.add(arm.upper, arm.lower, arm.palm, thigh, shin, foot)
 
     return (pose: Pose) => {
-      const { shoe, glove } = pose.details![s < 0 ? 'left' : 'right']
+      const { shoe } = pose.details![s < 0 ? 'left' : 'right']
       const [hip, knee, ankle] = (s < 0 ? pose.leftLeg : pose.rightLeg).map(point)
       const femur = between(hip, knee)
       const tibia = between(knee, ankle)
@@ -52,26 +75,7 @@ export function avatar(canvas: HTMLCanvasElement, skin: number) {
       foot.position.copy(ankle)
       foot.rotation.set(shoe.pitch, shoe.yaw, 0, 'YXZ')
 
-      const [shoulder, elbow, wrist] = (s < 0 ? pose.leftArm : pose.rightArm).map(point)
-      const arm = between(shoulder, elbow)
-      const forearm = between(elbow, wrist)
-      const right = point(glove.axis)
-      orient(upper, shoulder, arm, right)
-      // Transport the sleeve frame through the hinge, even when the hand points at the camera.
-      right.applyQuaternion(new Quaternion().setFromUnitVectors(arm, forearm))
-      orient(lower, elbow, forearm, right)
-      palm.position.copy(wrist)
-      palm.quaternion.copy(lower.quaternion)
-      palm.rotateZ(-s * glove.bend)
-      palm.rotateY(s * (1 - glove.roll) * Math.PI * 0.5)
-      fingers.rotation.x = -2.12 * glove.grip
-      index.rotation.x = -2.02 * glove.grip + 1.98 * glove.point + 1.48 * glove.heart
-      index.rotation.z = s * (-0.18 + glove.grip * 0.16 + glove.heart * 0.54)
-      thumb.rotation.z = s * (-0.63 + glove.grip * 1.49)
-      thumb.rotation.x = -0.46 - glove.grip * 0.48
-      heart.visible = glove.heart > 0.01
-      heart.quaternion.copy(palm.quaternion).invert()
-      heart.scale.setScalar(Math.max(0.01, glove.heart))
+      arm.update(pose)
     }
   })
   const parts: Part[] = []

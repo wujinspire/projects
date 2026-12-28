@@ -2,6 +2,7 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
+  CapsuleGeometry,
   CatmullRomCurve3,
   Euler,
   ExtrudeGeometry,
@@ -136,6 +137,10 @@ export class Part extends Group {
 
   panel(color: string, at: Vec, size: Vec, rotate = origin, line = 0, radius = 2) {
     this.bake(new RoundedBoxGeometry(...size, 1, radius), color, at, rotate, line)
+  }
+
+  capsule(color: string, length: number, radius: number, line = 0) {
+    this.bake(new CapsuleGeometry(radius, length, 3, 10), color, [0, -length / 2, 0], origin, line)
   }
 
   patch(color: string, at: Vec, outline: Offset[], depth = 1, line = 0, rotate = origin) {

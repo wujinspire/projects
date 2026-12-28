@@ -133,7 +133,7 @@ function Dancer({
       const pose = danceAt(judge.cues, i < 0 ? judge.cues.length : i, beat)
       c.clearRect(0, 0, w, h)
       c.save()
-      const scale = Math.min(h / 624, w / 650)
+      const scale = Math.min(h / 624, w / 680)
       c.translate(w / 2, h * 0.54 + scale * 222)
       c.scale(scale, scale)
       c.fillStyle = '#1d0d46a0'

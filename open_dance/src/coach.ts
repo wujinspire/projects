@@ -174,10 +174,11 @@ function sleeve(
   c: Pen,
   [shoulder, elbow, hand]: Limb,
   sign: number,
-  [main, shade, light]: Palette,
+  palette: Palette,
   forearm: boolean,
   glove?: Glove,
 ) {
+  const [main, shade, light] = palette
   if (!forearm) {
     ellipse(c, elbow.x, elbow.y, 24, 24, shade)
     segment(c, shoulder, elbow, 77)
@@ -200,39 +201,77 @@ function sleeve(
   c.restore()
   c.save()
   c.translate(hand.x, hand.y)
-  c.rotate(Math.atan2(elbow.x - hand.x, hand.y - elbow.y) + (glove?.bend ?? 0) * sign)
-  const roll = glove?.roll ?? 1
-  const front = roll >= 0
-  c.scale(sign * (front ? -1 : 1) * (0.48 + 0.52 * Math.abs(roll)), 1)
-  if (glove?.hand === 'point' || glove?.hand === 'heart' || glove?.hand === 'fist') {
-    path(c, 'M-15 -3Q-23 7 -15 26Q-8 35 11 29Q21 25 18 5L14 -4Z', ivory, 3.5)
-    if (glove.hand === 'point') {
-      path(c, 'M-13 15L-14 44Q-10 52 -5 45L-3 20', ivory, 3)
-      ellipse(c, -10, 44, 3.5, 4.5, main)
-    }
-    if (glove.hand === 'heart') {
-      path(c, 'M-14 13L2 35Q11 39 10 31L2 17', ivory, 3)
-      path(c, 'M3 19L-15 32Q-19 39 -11 39L10 30', ivory, 3)
-      path(c, 'M-2 42C-24 48 -8 63 -2 53C5 63 18 48 -2 42Z', '#ff598e', 2)
-    }
-    path(c, 'M-15 0Q-27 5 -12 22L-2 17 -6 8', ivory, 3)
-    path(c, 'M4 22L4 30M11 20L12 27', 'transparent', 2)
-  } else {
-    path(
-      c,
-      'M-14 -5L-16 9 -25 17Q-30 25 -23 26L-14 21 -16 39Q-13 47 -8 42L-5 25 -4 45Q1 51 4 44L4 25 9 41Q14 45 16 39L13 23 19 34Q25 37 25 30L17 9 14 -5Z',
-      ivory,
-      3.2,
-    )
-    if (front) {
-      path(c, 'M-12 9Q-2 7 -4 19M2 5L12 17', 'transparent', 2.5, '#b090b1')
-      ellipse(c, 3, 12, 5, 5, main)
-    } else {
-      path(c, 'M-13 2L13 2 16 18 0 23 -14 18Z', '#514475', 2)
-      path(c, 'M-7 7L9 8 12 13 -7 12Z', main)
-    }
-  }
+  c.rotate(Math.atan2(elbow.x - hand.x, hand.y - elbow.y))
+  c.scale(sign, 1)
+  drawHand(c, palette, glove)
   c.restore()
+}
+
+function drawHand(c: Pen, [main, , , accent]: Palette, glove?: Glove) {
+  const { grip = 0, relax = 0, point = 0, heart = 0, roll = 1 } = glove ?? {}
+  const face = Math.sin(roll * Math.PI * 0.5)
+  const edge = Math.cos(roll * Math.PI * 0.5)
+  const width = 14 - 6 * edge + grip * 2
+  c.rotate((glove?.bend ?? 0) * face)
+  c.scale(1, Math.cos(glove?.flex ?? 0))
+
+  function digit(x: number, y: number, endX: number, endY: number, size: number, arc = 0) {
+    c.beginPath()
+    c.moveTo(x, y)
+    c.quadraticCurveTo((x + endX) / 2 + arc, (y + endY) / 2, endX, endY)
+    c.strokeStyle = ink
+    c.lineWidth = size + 3.2
+    c.stroke()
+    c.strokeStyle = ivory
+    c.lineWidth = size
+    c.stroke()
+  }
+
+  c.beginPath()
+  c.roundRect(-width, -5, width * 2, 28 + 6 * grip, 6)
+  c.fillStyle = ivory
+  c.fill()
+  c.strokeStyle = ink
+  c.lineWidth = 3
+  c.stroke()
+  for (let i = 3; i >= 0; i--) {
+    const x = (10 - i * 6.6) * face
+    const curl = i ? grip : grip - point - heart
+    const reach = [40, 43, 40, 34][i] - relax * (3 + i)
+    const spread = (3 - i * 2.2) * (1 - grip - relax)
+    const pinch = i === 0 ? heart * 5 : 0
+    const endX = x + (spread + pinch) * face - edge * (3 * relax + 6 * curl)
+    const endY = reach * (1 - curl) + 25 * curl - pinch
+    digit(x, 18, endX, endY, i === 3 ? 6 : 7)
+  }
+  const tuck = grip - heart
+  const thumb = 24 - 9 * relax - 20 * tuck - 17 * heart
+  digit(
+    9 * face,
+    8,
+    thumb * face - edge * (6 + 5 * tuck),
+    21 + 6 * relax + 9 * heart,
+    8,
+    (3 + 10 * heart) * face,
+  )
+  c.beginPath()
+  c.roundRect(1 - width, 0, width * 2 - 2, 22 - 12 * grip * Math.max(0, face), 4)
+  c.fillStyle = ivory
+  c.fill()
+  if (face < 0) {
+    c.save()
+    c.scale(-face, 1)
+    path(c, 'M-11 7L-7 3H7L11 7V16L5 20H-5L-11 16Z', '#403764', 2)
+    path(c, 'M-3 6H4L1 10H4L-3 17L-1 12H-5Z', accent)
+    c.restore()
+  } else if (grip < 1) {
+    ellipse(c, 0, 10, 4 * face * (1 - grip), 4 * (1 - grip), main)
+  }
+  if (heart > 0) {
+    c.translate(12 * face, 47)
+    c.scale(heart, heart)
+    path(c, 'M0 -8C-22 6 -6 13 0 6C6 13 22 6 0 -8Z', '#ff598e', 2)
+  }
 }
 
 function helmet(c: Pen, pose: Pose, beat: number, [main, , , accent]: Palette) {
