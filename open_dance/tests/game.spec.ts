@@ -122,6 +122,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('Preview, save and remove a favorite across reloads', async ({ page }) => {
+  await expect(page).toHaveTitle('Open Dance')
+  await expect(page.locator('.logo')).toHaveText('Open Dance')
   await button(page, '试听').click()
   await expect(button(page, '暂停')).toBeVisible()
   await button(page, '暂停').click()

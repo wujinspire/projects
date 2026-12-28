@@ -1,8 +1,8 @@
-# OpenDance · Dance With Me 2
+# Open Dance
 
-[打开游戏](https://opendance.vercel.app/) · 20 首器乐舞曲 · 约 56 分钟 · 15 个舞台
+[打开游戏](https://dance.jinspire.dev/) · 20 首器乐舞曲 · 约 56 分钟 · 15 个舞台
 
-这是独立的 V2。它使用自己的曲库、角色、动作和计分逻辑，与相邻的 V1 项目分开部署。
+Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 第一首 [Sunset Rush](https://opendance.vercel.app/) 长 60 秒，112 BPM，含 51 个评分动作。
 其余曲目从 2 分 09 秒到 4 分 43 秒不等。曲库有 10 首常规舞曲、10 首 K-pop，
 后者从 [Cherry Circuit](https://opendance.vercel.app/?song=51) 开始。
@@ -190,13 +190,13 @@ K-pop 编排参考[跳绳步](https://www.noadance.jp/k-pop/knowledge/44627.html
 [肩部节奏和皇冠手势](https://envimedia.co/itzy-top-5-dance-moves/)，为各曲重新组合八拍、左右和重音。
 [软件与字体许可](https://opendance.vercel.app/vision/credits.txt)随构建发布。
 
-新地址和[原地址](https://dance-with-me-v2.vercel.app/)都指向 Vercel 的
-`dance-with-me-v2` 正式部署。收藏、个人最佳和诊断记录按域名分别保存。
-在本目录执行以下命令即可更新两个地址。
+[主域名](https://dance.jinspire.dev/) 和 [Vercel 域名](https://opendance.vercel.app/)
+都指向 Open Dance 正式部署。收藏、个人最佳和诊断记录按域名分别保存。
+在本目录执行以下命令即可更新所有域名。
 `.studio/` 的原始音频和本地测试素材不会进入部署。
 
 ```sh
-vercel link --yes --project dance-with-me-v2
+vercel link --yes --project opendance
 vercel deploy --prod --yes
 ```
 

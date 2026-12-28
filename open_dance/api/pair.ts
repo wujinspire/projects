@@ -16,7 +16,7 @@ export async function pair(request: Request): Promise<Response> {
   ) {
     return new Response(null, { status: 400 })
   }
-  const key = 'dwm2-' + room + '-' + type
+  const key = 'open-dance-' + room + '-' + type
   const cache = process.env.VERCEL ? getCache() : null
   if (sdp === undefined) {
     return Response.json(cache ? await cache.get(key) : (local.get(key) ?? null))
@@ -29,7 +29,7 @@ export async function pair(request: Request): Promise<Response> {
   ) {
     return new Response(null, { status: 400 })
   }
-  if (cache) await cache.set(key, sdp, { ttl: 120, name: 'dance-pairing' })
+  if (cache) await cache.set(key, sdp, { ttl: 120, name: 'open-dance-pairing' })
   else {
     local.set(key, sdp)
     setTimeout(() => local.delete(key), 120_000).unref()

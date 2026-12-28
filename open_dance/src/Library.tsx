@@ -32,7 +32,7 @@ export function Logo() {
   return (
     <div className="logo">
       <img src="/beat.svg" alt="" />
-      DANCE WITH ME <b>2</b>
+      Open <b>Dance</b>
     </div>
   )
 }
