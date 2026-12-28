@@ -678,6 +678,9 @@
   }
 }
 @media (max-width: 719px) and (max-height: 770px) and (orientation: portrait) {
+  .phone-result > .twins {
+    margin-top: 12px;
+  }
   .results .intermission {
     display: grid;
     grid-template-columns: 1fr auto auto;

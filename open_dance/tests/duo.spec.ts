@@ -323,6 +323,10 @@ test('A missing P2 portrait is explained on both screens without copying P1', as
     await expect(screen.locator('img.portrait')).toHaveCount(1)
     await expect(screen.getByText(/秒后自动播放下一首/)).toBeVisible()
   }
+  await phone.setViewportSize({ width: 320, height: 568 })
+  await expect(button(phone, '结束连接')).toBeInViewport({ ratio: 1 })
+  const overflow = await phone.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)
+  expect(overflow).toBe(0)
   await phone.close()
 })
 
