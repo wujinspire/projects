@@ -72,6 +72,7 @@ test('Phone starts and chains hands-free, with the private portrait kept on that
   await expect(phone.locator('img.portrait')).toHaveCount(1)
   await expect(page.locator('.portrait.fallback')).toHaveCount(1)
   await expect(page.getByText(/头像仅在手机显示/)).toBeVisible()
+  await expect(phone.getByText('头像仅在手机显示')).toBeVisible()
   await expect(page.getByText(/秒后自动播放下一首/)).toBeVisible()
   await expect(phone.getByText(/秒后自动播放下一首/)).toBeVisible()
   await expect(button(phone, '暂停连播')).toBeVisible()

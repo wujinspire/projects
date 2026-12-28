@@ -3,7 +3,7 @@ import type { Detection } from '@mediapipe/tasks-vision'
 
 import { candidate, distinct, rememberMs } from './duo'
 import type { Candidate } from './duo'
-import { headCrop } from './portraits'
+import { faceCropLimit, headCrop } from './portraits'
 import { clamp } from './rig'
 import { empty, visible } from './score'
 import type { Frame, PlayerMode, Players } from './score'
@@ -149,12 +149,24 @@ export async function detector(gpu = false) {
     return pair
   }
 
-  function detectFaces(image: Input, people: (Candidate | null)[], now: number, photos: boolean) {
-    const { width, height } = image
+  function detectFaces(
+    image: Input,
+    view: Input,
+    people: (Candidate | null)[],
+    now: number,
+    photos: boolean,
+  ) {
+    const { width, height } = view
+    // Tall phone frames are center-cropped for pose detection. Keep the full head for photos.
+    const offset = (image.height - height) / 2
     const missing = photos ? people.every((p) => !p) : people.some((p) => !p)
-    const full = face && missing ? face.detect(image).detections : []
+    const full = face && missing ? face.detect(view).detections : []
     return people.map(async (person, i) => {
       const other = people[1 - i]
+      const limit =
+        person && other
+          ? faceCropLimit(person.nose, other.nose, width, height)
+          : Math.max(width, height)
       let match: Detection | undefined
       let left = 0,
         top = 0,
@@ -162,24 +174,21 @@ export async function detector(gpu = false) {
       if (person) {
         const { nose } = person
         if ((nose.visibility ?? 0) < 0.45) return {}
-        const size = Math.min(
-          Math.max(width * person.size * 1.05, height * 0.17),
-          Math.max(width, height),
-        )
-        if (other && Math.abs(other.nose.x - nose.x) * width < size * 0.72) return {}
+        const size = Math.min(Math.max(width * person.size * 1.05, height * 0.17), limit)
+        if (size < 22) return {}
         left = nose.x * width - size / 2
         top = nose.y * height - size / 2
         scale = size / crop.width
         if (face) {
           pen.clearRect(0, 0, 192, 192)
-          pen.drawImage(image, left, top, size, size, 0, 0, 192, 192)
+          pen.drawImage(image, left, top + offset, size, size, 0, 0, 192, 192)
           match = face
             .detect(crop)
             .detections.find(
               ({ keypoints }) => Math.hypot(keypoints[2].x - 0.5, keypoints[2].y - 0.5) < 0.32,
             )
           if (!match && !other && size > height * 0.55) {
-            const faces = face.detect(image).detections
+            const faces = face.detect(view).detections
             const hit = faces[0]?.keypoints[2]
             if (faces.length === 1 && Math.hypot(hit.x - nose.x, hit.y - nose.y) < 0.14) {
               match = faces[0]
@@ -210,9 +219,10 @@ export async function detector(gpu = false) {
           }
       }
       if (!area) return { match }
-      const { x, y, extent, quality } = area
-      if (Math.min(x, y, width - x, height - y) < extent * 0.28) return { match }
-      const size = Math.min(extent, width, height)
+      const { x, extent, quality } = area
+      const y = area.y + offset
+      if (Math.min(x, y, width - x, image.height - y) < extent * 0.28) return { match }
+      const size = Math.min(extent, width, image.height, limit)
       const jpeg = await portrait(i, image, x, y, size).catch(() => '')
       if (jpeg) lastPortrait[i] = now
       return { match, photo: jpeg ? { jpeg, quality } : undefined }
@@ -261,7 +271,7 @@ export async function detector(gpu = false) {
     if (pair.length === 1 && pair[0].x >= 0.5) people.reverse()
     const shots: Frame['portrait'][] = []
     if ((face || photos) && now - lastFace > (photos && mode !== 'auto' ? 840 : 280)) {
-      const matches = await Promise.all(detectFaces(view, people, now, photos))
+      const matches = await Promise.all(detectFaces(image, view, people, now, photos))
       lastFace = now + (performance.now() - started)
       for (const [i, result] of matches.entries()) {
         const { match } = result

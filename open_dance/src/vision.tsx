@@ -19,7 +19,7 @@ import { cameraHint, confirmedCount, startPrompt } from './duo'
 import { restLabel, restSeconds } from './gestures'
 import { connect } from './pair'
 import type { Command } from './pair'
-import { RoundPortraits, validPortrait, withoutPhoto } from './portraits'
+import { portraitNotice, RoundPortraits, validPortrait, withoutPhoto } from './portraits'
 import { nobody, scoringNames, solo } from './score'
 import type { Frame, PlayerMode, Players, Scoring } from './score'
 
@@ -364,6 +364,8 @@ export function Phone({ room }: { room: string }) {
   const moving = playing || checking
   const link = useRef<ReturnType<typeof connect> | null>(null)
   const done = action === 'done'
+  const photos = done ? portraits.current.results(second !== undefined) : []
+  const photoNote = portraitNotice(photos, !shareFace)
   const active = enabled && !connection && (!done || checking || !!rest)
   const live = active && (!done || checking)
   const breaks = !!rest && done && !drill
@@ -529,17 +531,17 @@ export function Phone({ room }: { room: string }) {
               {second !== undefined ? (
                 <h2 className="pair-totals">
                   <span className="p1">
-                    <Portrait src={portraits.current.results(true)[0]} />
+                    <Portrait src={photos[0]} />
                     P1 {score}
                   </span>
                   <span className="p2">
-                    <Portrait player={2} src={portraits.current.results(true)[1]} />
+                    <Portrait player={2} src={photos[1]} />
                     P2 {second}
                   </span>
                 </h2>
               ) : (
                 <h2>
-                  <Portrait src={portraits.current.results(false)[0]} />
+                  <Portrait src={photos[0]} />
                   {score} 分
                 </h2>
               )}
@@ -547,6 +549,7 @@ export function Phone({ room }: { room: string }) {
                 <div className="break-note">
                   <b>{restLabel(seconds, hold)}</b>
                   <strong>{songs.find((t) => t.id === next)?.title}</strong>
+                  {photoNote && <span>{photoNote}</span>}
                   <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
                   <div className="twins">
                     <button
@@ -564,7 +567,10 @@ export function Phone({ room }: { room: string }) {
                   </div>
                 </div>
               ) : (
-                <p>摄像头已关闭，选歌后重新开启。</p>
+                <p>
+                  {photoNote && photoNote + ' · '}
+                  摄像头已关闭，选歌后重新开启。
+                </p>
               )}
               <div className="twins">
                 <button

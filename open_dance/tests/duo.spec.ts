@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 
 import { chart } from '../src/dance'
 import songs from '../src/tracks.json' with { type: 'json' }
@@ -32,8 +32,9 @@ async function pairCamera(page: Page, portrait = false) {
           const scale = canvas.width / 1240
           c.translate(0, (canvas.height - 680 * scale) / 2)
           c.scale(scale, scale)
+          const missing = document.body.dataset.missing
           for (const i of [1, 2]) {
-            if (document.body.dataset.missing === String(i)) continue
+            if (missing === 'both' || missing === String(i)) continue
             c.save()
             c.translate(i === 1 ? 930 : 310, 340)
             c.rotate((i === 1 ? 0.05 : -0.09) * (portrait ? 3 : 1))
@@ -59,6 +60,20 @@ async function finish(page: Page) {
     a.currentTime = a.duration - 0.6
   })
   await expect(page.locator('.pair-results .final-score')).toHaveCount(2)
+}
+
+async function expectPairPortraits(page: Page) {
+  const images = page.locator('.pair-results img.portrait')
+  await expect(images).toHaveCount(2)
+  const sources = await images.evaluateAll((list: HTMLImageElement[]) =>
+    Promise.all(
+      list.map(async (img) => {
+        await img.decode()
+        return img.src
+      }),
+    ),
+  )
+  expect(new Set(sources).size).toBe(2)
 }
 
 test('Two-player demo previews uneven timing, separate scores and reviews without camera access', async ({
@@ -114,10 +129,7 @@ test('Portrait camera recognizes tilted dancers and respects a manual player cho
   await expect(scores(page).first()).not.toHaveText('00000')
   await expect(scores(page).last()).not.toHaveText('00000')
   await finish(page)
-  const images = page.locator('.pair-results img.portrait')
-  await expect(images).toHaveCount(2)
-  const portraits = await images.evaluateAll((list) => list.map((i) => i.getAttribute('src')))
-  expect(new Set(portraits).size).toBe(2)
+  await expectPairPortraits(page)
   expect(await page.evaluate(() => JSON.stringify(localStorage).includes('image/jpeg'))).toBe(false)
 })
 
@@ -137,11 +149,7 @@ test('Two faces alone give two portraits and no dance points in explicit duo mod
   await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 6)
   await finish(page)
   await expect(page.locator('.pair-results .final-score')).toHaveText(['0', '0'])
-  await expect(page.locator('img.portrait')).toHaveCount(2)
-  const photos = await page
-    .locator('img.portrait')
-    .evaluateAll((list) => list.map((image) => image.getAttribute('src')))
-  expect(new Set(photos).size).toBe(2)
+  await expectPairPortraits(page)
   await button(page, '暂停连播').click()
   for (const [width, height] of [
     [1280, 720],
@@ -154,6 +162,24 @@ test('Two faces alone give two portraits and no dance points in explicit duo mod
     await expect(button(page, '返回曲库')).toBeInViewport({ ratio: 1 })
     await expect(button(page, '动作复盘')).toBeInViewport({ ratio: 1 })
   }
+})
+
+test('Both opening portraits survive leaving immediately after automatic duo confirmation', async ({
+  page,
+}) => {
+  await page.goto('/?song=52')
+  await pairCamera(page)
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(button(page, '自动')).toHaveText('自动 · 2人', ready)
+  await button(page, '开始跟跳').click()
+  await expect(scores(page)).toHaveCount(2)
+  await page.evaluate(() => (document.body.dataset.missing = 'both'))
+  await expect(page.locator('.player-score .out-of-frame')).toHaveCount(2)
+  await finish(page)
+  await expect(page.locator('.pair-results .final-score')).toHaveText(['0', '0'])
+  await expectPairPortraits(page)
+  await expect(page.getByText(/秒后自动播放下一首/)).toBeVisible()
 })
 
 test('Automatic mode drops a departed second player and records only one score', async ({
@@ -263,13 +289,7 @@ test('Manual duo keeps points, misses and reviews separate even after one dancer
   ).toEqual([])
 })
 
-test('Paired phone scores two dancers, then auto-detects a solo dancer on the next song', async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(120_000)
-  await page.goto('/')
-  await page.getByLabel('自动连播').uncheck()
+async function pairPhone(page: Page, browser: Browser) {
   await button(page, '手机配对').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
@@ -280,6 +300,40 @@ test('Paired phone scores two dancers, then auto-detects a solo dancer on the ne
   })
   await phone.goto((await qr.getAttribute('href'))!)
   await pairCamera(phone)
+  return phone
+}
+
+test('A missing P2 portrait is explained on both screens without copying P1', async ({
+  page,
+  browser,
+}) => {
+  await page.goto('/?song=52')
+  const phone = await pairPhone(page, browser)
+  await phone.evaluate(() => (document.body.dataset.missing = '2'))
+  await button(phone, '开启摄像头').click()
+  await expect(button(phone, '开始跟跳')).toBeEnabled(ready)
+  await button(phone, '双人').click()
+  await expect(page.getByText('P2 请站到画面右侧')).toBeVisible()
+  await button(phone, '开始跟跳').click()
+  await expect(scores(page).first()).not.toHaveText('00000')
+  await finish(page)
+  for (const screen of [page, phone]) {
+    await expect(screen.getByText(/P2 未拍到清晰头像/)).toBeVisible()
+    await expect(screen.getByAltText('P1 结算头像')).toBeVisible()
+    await expect(screen.locator('img.portrait')).toHaveCount(1)
+    await expect(screen.getByText(/秒后自动播放下一首/)).toBeVisible()
+  }
+  await phone.close()
+})
+
+test('Paired phone scores two dancers, then auto-detects a solo dancer on the next song', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000)
+  await page.goto('/')
+  await page.getByLabel('自动连播').uncheck()
+  const phone = await pairPhone(page, browser)
   await button(phone, '开启摄像头').click()
   await expect(button(phone, '自动')).toHaveText('自动 · 2人', ready)
   await button(phone, '严格').click()

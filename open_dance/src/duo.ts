@@ -141,6 +141,8 @@ export const rememberMs = 1400
 export class Partners {
   private last: [Position?, Position?] = []
 
+  constructor(private readonly purpose: 'score' | 'portrait' = 'score') {}
+
   place(players: Players, now: number): Players {
     const result: Players = [empty, empty]
     const old = this.last
@@ -169,7 +171,8 @@ export class Partners {
       const prev = old[i]
       const x = player.x
       const known = prev && now - prev.time < rememberMs && prev.samples >= confirmFrames
-      if (x === undefined || !player.body || (!known && !distinctJoints(player.body))) {
+      const face = this.purpose === 'portrait' && player.face
+      if (x === undefined || !player.body || (!known && !face && !distinctJoints(player.body))) {
         if (!known) old[i] = undefined
         result[i] = empty
         continue

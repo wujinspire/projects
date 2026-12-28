@@ -15,6 +15,7 @@ import {
   Partners,
   startPrompt,
 } from '../src/duo'
+import { faceCropLimit } from '../src/portraits'
 import { empty, handsUp, Judge, nobody, parts, solo } from '../src/score'
 import type { Frame, Players, Scoring } from '../src/score'
 import songs from '../src/tracks.json'
@@ -121,6 +122,28 @@ test('Collapsed joints cannot claim a new seat or remove a confirmed player', ()
   assert.deepEqual(join(seats, [left, uncertain], 200), [left, empty])
   assert.deepEqual(join(seats, [left, right], 400), [left, right])
   assert.deepEqual(seats.place([left, uncertain], 480), [left, uncertain])
+})
+
+test('A confirmed face can keep a portrait without making a hidden arm eligible for points', () => {
+  const pose = target('open')
+  pose.leftArm[2] = pose.leftArm[1]
+  const left = { ...person(0.26, pose), face: true }
+  const pair: Players = [left, person(0.76)]
+  const photos = new Partners('portrait')
+  assert.deepEqual(photos.place(pair, 100), nobody)
+  assert.deepEqual(photos.place(pair, 200), nobody)
+  assert.deepEqual(photos.place(pair, 300), pair)
+  assert.deepEqual(join(new Partners(), pair, 300), [empty, pair[1]])
+})
+
+test('Close faces get separate square crops in both landscape and portrait frames', () => {
+  const a = { x: 0.4, y: 0.2 }
+  const b = { x: 0.52, y: 0.44 }
+  const side = faceCropLimit(a, b, 1280, 720)
+  assert.ok(side / 2 < 0.24 * 720)
+  assert.equal(faceCropLimit(b, a, 1280, 720), side)
+  assert.ok(faceCropLimit(a, b, 720, 1280) > side)
+  assert.equal(faceCropLimit(a, a, 1280, 720), 0)
 })
 
 test('One body cannot trigger two-player mode, even if two faces are visible', () => {

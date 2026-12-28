@@ -21,7 +21,7 @@ import type { Track } from './dance'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { AutoDuo, cameraHint, confirmedCount, Partners, startPrompt } from './duo'
 import { BreakGestures, Countdown, crossed, restLabel, restSeconds } from './gestures'
-import { RoundPortraits } from './portraits'
+import { portraitNotice, RoundPortraits } from './portraits'
 import { Review } from './Review'
 import { captureTime, handsUp, Judge, nobody, scoringNames, signalTimeoutMs, solo } from './score'
 import type { PlayerMode, Players, Scoring } from './score'
@@ -115,6 +115,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const displayMode = duo ? 'duo' : scanMode
   const frame = duo ? players[0] : solo(players)
   const result = selected && partner ? partner : judge
+  const photoNote = portraitNotice(photos, privatePhoto)
   const saved = partner ? 'P1 ' + judge.score + ' · P2 ' + partner.score : judge.score + ' 分'
   const firstMove = recovering ? (cues[judge.hits.length] ?? cues[cues.length - 1]) : cues[0]
 
@@ -963,8 +964,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 </div>
               )}
               <p className="note">
-                {privatePhoto && '头像仅在手机显示 · '}
-                {photos[selected] === '' && '未拍到清晰头像 · '}
+                {photoNote && photoNote + ' · '}
                 {!result.hits.some((hit) => hit.pose)
                   ? '本局未捕捉到动作，请退后让肩膀和腰入镜'
                   : partner

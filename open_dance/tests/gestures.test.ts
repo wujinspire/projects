@@ -123,6 +123,38 @@ test('A lone face can supply a thumbnail without a scoring pose or a second play
   assert.deepEqual(portraits.results(true), ['', ''])
 })
 
+test('A pair can turn away after the first photo while the seats are still being confirmed', () => {
+  const photos = ['data:image/jpeg;base64,/9j/1AAA', 'data:image/jpeg;base64,/9j/2AAA']
+  const pair: Players = [hand(0, false), hand(0, true)]
+  const seen = pair.map((frame, i) => ({
+    ...frame,
+    portrait: { jpeg: photos[i], quality: 0.8 },
+  })) as Players
+  for (const auto of [true, false]) {
+    const shots = new RoundPortraits()
+    shots.observe(seen, !auto, 100)
+    for (let ms = 300; ms <= 1100; ms += 200) shots.observe(pair, !auto, ms)
+    shots.observe(pair, true, 1300)
+    shots.observe([empty, empty], true, 1500)
+    assert.deepEqual(shots.results(true), photos)
+  }
+  for (const event of ['left', 'moved', 'stale']) {
+    const shots = new RoundPortraits()
+    shots.observe(seen, false, 100)
+    if (event === 'left') shots.observe([empty, empty], false, 300)
+    const current: Players =
+      event === 'moved'
+        ? [
+            { ...pair[0], x: 0.41 },
+            { ...pair[1], x: 0.59 },
+          ]
+        : pair
+    const start = event === 'stale' ? 3000 : 500
+    for (let i = 0; i < 5; i++) shots.observe(current, true, start + i * 100)
+    assert.deepEqual(shots.results(true), ['', ''])
+  }
+})
+
 test('The opening countdown waits for consecutive frames and resets after losing a dancer', () => {
   const timer = new Countdown(3)
   for (let i = 0; i < 15; i++) timer.observe(true, 100 + 100 * i)
