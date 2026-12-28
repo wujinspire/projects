@@ -1,7 +1,8 @@
 # 牌桌纠错
 
-双击 [index.html](index.html) 即可离线练习。45 题，无需登录、安装软件或导入自己的牌谱。
-从价值最高的题开始。先选一个动作，再看每个动作的 EV、常见错法和剥削打法。
+用有项目权限的 Vercel 账号打开[私有训练器](https://jinspire-poker.vercel.app/)。
+也可以双击 [index.html](index.html) 离线练习，无需登录或导入自己的牌谱。
+共 45 题，从价值最高的题开始。先选一个动作，再看每个动作的 EV、常见错法和剥削打法。
 
 - **行动路线** 固定在牌桌下方。按翻前、翻牌、转牌、河牌顺序看，金色行是当前决策。
   右侧数字是这条街开始时的底池。牌桌中央显示当前底池，包含对手刚下的注，单位为 BB。
@@ -13,8 +14,8 @@
   顶部统计本轮作答。切换练习轮次会重新隐藏答案。
 - **看依据** 作答后可核对各动作的 EV、同类牌的平均差、样本和模型假设。
   题目反馈只算展示的这手牌，底部平均损失用于排序。
-- 同一浏览器同一路径下尽量保存进度。浏览器阻止本地存储时仍可练完本轮。
-  加载和作答不联网。只有主动打开资料链接才会前往外站。
+- 练习进度保存在当前浏览器。网站、离线文件和不同设备的进度相互独立。
+  浏览器阻止本地存储时仍可练完本轮。作答和评分都在本机完成。
 
 ## 排名怎样算
 
@@ -113,3 +114,18 @@ cd ~/lab/projects/poker/trainer
 `panels` 每行保存求解编号、W、L。`rule` 指定位置、行动线、牌面类和面对下注的尺度窗口。
 行动线首字母 F、T、R 为翻牌、转牌、河牌。中段每街 X 为双过，I 为有位置者下注被跟，
 O 为无位置者下注被跟。末段先标 I / O，再标翻前开池者 R 或跟注者 C。
+
+## 更新私有站点
+
+在 [jinspire-poker 项目](https://vercel.com/jinwu76-gmailcoms-projects/jinspire-poker)
+的 Deployment Protection 中保持 Vercel Authentication 为 All Deployments。
+访问控制由项目设置提供。`.vercelignore` 只允许上传网页和部署配置。
+
+在本目录通过上面的题库校验后执行以下命令。首次关联项目时才需要第一行。
+
+```sh
+vercel link --project jinspire-poker --scope jinwu76-gmailcoms-projects --yes
+vercel deploy --prod --scope jinwu76-gmailcoms-projects
+```
+
+发布后用未登录的浏览器打开首页和 `/index.html`，确认两处都转到 Vercel 登录页。
