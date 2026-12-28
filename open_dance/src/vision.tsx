@@ -16,6 +16,7 @@ import type { Capture } from './camera'
 import { levels, songs } from './catalog'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { cameraHint, confirmedCount, startPrompt } from './duo'
+import { restLabel, restSeconds } from './gestures'
 import { connect } from './pair'
 import type { Command } from './pair'
 import { RoundPortraits, validPortrait, withoutPhoto } from './portraits'
@@ -365,14 +366,15 @@ export function Phone({ room }: { room: string }) {
   const cam = useCamera(
     active,
     (pair, latency) => {
-      if (playing) portraits.current.observe(pair, duo, performance.now())
+      if (playing || ready || action === 'setup')
+        portraits.current.observe(pair, duo, performance.now())
       const frame = withoutPhoto(pair[0]),
         partner = withoutPhoto(pair[1])
       link.current?.send({ frame, partner, latency })
       setPlayers([frame, partner])
     },
     checking ? 'solo' : mode,
-    playing,
+    playing || ready || action === 'setup',
   )
   useEffect(() => {
     const peer = connect(room, 'answer', setConnection, undefined, (message) => {
@@ -387,7 +389,6 @@ export function Phone({ room }: { room: string }) {
         return
       }
       if (message.action === 'scores' || message.action === 'playing') {
-        if (message.selection) portraits.current = new RoundPortraits()
         setPoints([message.score ?? 0, message.second ?? 0])
         if (message.action === 'scores') return
       }
@@ -409,14 +410,13 @@ export function Phone({ room }: { room: string }) {
       if (message.action === 'setup') portraits.current = new RoundPortraits()
       if (message.action === 'done') {
         setPlayers(nobody)
-        setBreak({ action: 'countdown', rest: message.rest, seconds: 15 })
+        setBreak({ action: 'countdown', rest: message.rest, seconds: restSeconds })
         if (!message.rest) setSharing(false)
-        if (allowFace.current)
-          peer.send({
-            action: 'portraits',
-            song: message.song,
-            photos: portraits.current.results(message.second !== undefined),
-          })
+        peer.send({
+          action: 'portraits',
+          song: message.song,
+          photos: allowFace.current ? portraits.current.results(message.second !== undefined) : [],
+        })
       }
     })
     link.current = peer
@@ -542,8 +542,7 @@ export function Phone({ room }: { room: string }) {
               {breaks ? (
                 <div className="break-note">
                   <b>
-                    {hold ? '连播已暂停' : seconds ? seconds + ' 秒后继续' : '等你入镜'} ·{' '}
-                    {songs.find((t) => t.id === next)?.title}
+                    {restLabel(seconds, hold)} · {songs.find((t) => t.id === next)?.title}
                   </b>
                   <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
                   <div className="twins">

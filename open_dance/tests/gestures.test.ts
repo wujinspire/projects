@@ -95,7 +95,22 @@ test('Portraits follow confirmed seats, are absent from pose packets, and stay o
   assert.deepEqual(new RoundPortraits().results(false), [''])
 })
 
-test('Autoplay waits for fresh consecutive camera frames and resets after losing a dancer', () => {
+test('A lone face can supply a thumbnail without a scoring pose or a second player', () => {
+  const portraits = new RoundPortraits()
+  const jpeg = 'data:image/jpeg;base64,/9j/1AAA'
+  const closeUp = { ...empty, face: true, portrait: { jpeg, quality: 0.8 } }
+  portraits.observe([empty, closeUp], false, 100)
+  portraits.observe([empty, empty], false, 500)
+  assert.deepEqual(portraits.results(false), [jpeg])
+  const pose = { ...empty, body: target('open'), portrait: { jpeg: jpeg + 'AAAA', quality: 0.3 } }
+  portraits.observe([pose, empty], false, 1800)
+  portraits.observe([empty, closeUp], false, 2200)
+  assert.deepEqual(portraits.results(false), [pose.portrait.jpeg])
+  portraits.observe([empty, closeUp], true, 2300)
+  assert.deepEqual(portraits.results(true), ['', ''])
+})
+
+test('The opening countdown waits for consecutive frames and resets after losing a dancer', () => {
   const timer = new Countdown(3)
   for (let i = 0; i < 15; i++) timer.observe(true, 100 + 100 * i)
   assert.equal(timer.observe(false, 1600), 3)

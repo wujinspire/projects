@@ -1,7 +1,10 @@
 import { FaceDetector, FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision'
+import type { Detection } from '@mediapipe/tasks-vision'
 
 import { candidate, distinct, rememberMs } from './duo'
 import type { Candidate } from './duo'
+import { headCrop } from './portraits'
+import { clamp } from './rig'
 import { empty, visible } from './score'
 import type { Frame, PlayerMode, Players } from './score'
 
@@ -69,14 +72,16 @@ export async function detector(gpu = false) {
   const portraits = [new OffscreenCanvas(112, 112), new OffscreenCanvas(112, 112)]
   const faces = [empty, empty]
 
-  async function portrait(i: number, x: number, y: number, size: number) {
+  async function portrait(i: number, source: Input, x: number, y: number, size: number) {
     const canvas = portraits[i]
     const side = canvas.width
     const ctx = canvas.getContext('2d')!
     ctx.setTransform(-1, 0, 0, 1, side, 0)
     ctx.clearRect(0, 0, side, side)
-    ctx.drawImage(crop, x - size / 2, y - size / 2, size, size, 0, 0, side, side)
-    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.84 })
+    const left = clamp(x - size / 2, 0, source.width - size)
+    const top = clamp(y - size / 2, 0, source.height - size)
+    ctx.drawImage(source, left, top, size, size, 0, 0, side, side)
+    const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
     ctx.clearRect(0, 0, side, side)
     if (blob.type !== 'image/jpeg' || blob.size > 15000) return ''
     return (
@@ -147,53 +152,70 @@ export async function detector(gpu = false) {
   function detectFaces(image: Input, people: (Candidate | null)[], now: number, photos: boolean) {
     const { width, height } = image
     const missing = photos ? people.every((p) => !p) : people.some((p) => !p)
-    const full = missing ? face!.detect(image).detections : []
+    const full = face && missing ? face.detect(image).detections : []
     return people.map(async (person, i) => {
-      const nose = person?.nose
-      if (person && nose && (nose.visibility ?? 0) > 0.45) {
-        const size = Math.max(width * person.size * 1.05, height * 0.17)
-        pen.clearRect(0, 0, 192, 192)
-        pen.drawImage(
-          image,
-          nose.x * width - size / 2,
-          nose.y * height - size / 2,
-          size,
-          size,
-          0,
-          0,
-          192,
-          192,
-        )
-        const match = face!
-          .detect(crop)
-          .detections.find((d) => Math.hypot(d.keypoints[2].x - 0.5, d.keypoints[2].y - 0.5) < 0.32)
-        if (!photos || !match || now - lastPortrait[i] < 1800) return { match }
-        const box = match.boundingBox
-        if (!box) return { match }
-        const x = box.originX + box.width * 0.5
-        const y = box.originY + box.height * 0.44
-        const extent = Math.min(1.48 * Math.max(box.width, box.height), 188)
-        const confidence = match.categories[0].score
-        const pixels = (box.width * size) / 192
-        const quality = confidence + Math.min(100, pixels) * 0.001
-        const other = people[1 - i]
-        if (
-          confidence < 0.6 ||
-          pixels < 16 ||
-          Math.min(x, y, 192 - x, 192 - y) < extent * 0.43 ||
-          (other && Math.abs(other.nose.x - nose.x) * width < size * 0.72)
-        )
-          return { match }
-        lastPortrait[i] = now
-        const jpeg = await portrait(i, x, y, extent).catch(() => '')
-        return { match, photo: jpeg ? { jpeg, quality } : undefined }
-      }
       const other = people[1 - i]
-      const match = full.find(({ keypoints }) => {
-        const x = keypoints[2].x
-        return (x > 0.5 ? 0 : 1) === i && (!other || Math.abs(other.nose.x - x) > 0.12)
-      })
-      return { match }
+      let match: Detection | undefined
+      let left = 0,
+        top = 0,
+        scale = 1
+      if (person) {
+        const { nose } = person
+        if ((nose.visibility ?? 0) < 0.45) return {}
+        const size = Math.min(
+          Math.max(width * person.size * 1.05, height * 0.17),
+          Math.max(width, height),
+        )
+        if (other && Math.abs(other.nose.x - nose.x) * width < size * 0.72) return {}
+        left = nose.x * width - size / 2
+        top = nose.y * height - size / 2
+        scale = size / crop.width
+        if (face) {
+          pen.clearRect(0, 0, 192, 192)
+          pen.drawImage(image, left, top, size, size, 0, 0, 192, 192)
+          match = face
+            .detect(crop)
+            .detections.find(
+              ({ keypoints }) => Math.hypot(keypoints[2].x - 0.5, keypoints[2].y - 0.5) < 0.32,
+            )
+          if (!match && !other && size > height * 0.55) {
+            const faces = face.detect(image).detections
+            const hit = faces[0]?.keypoints[2]
+            if (faces.length === 1 && Math.hypot(hit.x - nose.x, hit.y - nose.y) < 0.14) {
+              match = faces[0]
+              left = top = 0
+              scale = 1
+            }
+          }
+        }
+      } else {
+        match = full.find(({ keypoints }) => {
+          const x = keypoints[2].x
+          return (x > 0.5 ? 0 : 1) === i && (!other || Math.abs(other.nose.x - x) > 0.12)
+        })
+        if (other || full.length !== (current === 'duo' ? 2 : 1)) return { match }
+      }
+      if (!photos || now - lastPortrait[i] < 1800) return { match }
+      const box = match?.boundingBox
+      let area = person && headCrop(person, width, height)
+      if (box && match) {
+        const pixels = box.width * scale
+        const confidence = match.categories[0].score
+        if (pixels >= 12)
+          area = {
+            x: left + (box.originX + box.width * 0.5) * scale,
+            y: top + (box.originY + box.height * 0.44) * scale,
+            extent: 1.48 * Math.max(box.width, box.height) * scale,
+            quality: confidence + Math.min(100, pixels) * 0.001,
+          }
+      }
+      if (!area) return { match }
+      const { x, y, extent, quality } = area
+      if (Math.min(x, y, width - x, height - y) < extent * 0.28) return { match }
+      const size = Math.min(extent, width, height)
+      const jpeg = await portrait(i, image, x, y, size).catch(() => '')
+      if (jpeg) lastPortrait[i] = now
+      return { match, photo: jpeg ? { jpeg, quality } : undefined }
     })
   }
 
@@ -238,7 +260,7 @@ export async function detector(gpu = false) {
     const people = [pair[0] ?? null, pair[1] ?? null]
     if (pair.length === 1 && pair[0].x >= 0.5) people.reverse()
     const shots: Frame['portrait'][] = []
-    if (face && now - lastFace > (photos ? 920 : 280)) {
+    if ((face || photos) && now - lastFace > (photos && mode !== 'auto' ? 840 : 280)) {
       const matches = await Promise.all(detectFaces(view, people, now, photos))
       lastFace = now + (performance.now() - started)
       for (const [i, result] of matches.entries()) {

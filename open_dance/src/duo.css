@@ -423,7 +423,7 @@
 .portrait {
   display: inline-grid;
   place-items: center;
-  width: clamp(52px, 8dvh, 88px);
+  width: clamp(64px, 10dvh, 112px);
   aspect-ratio: 1;
   object-fit: cover;
   background: #21183e;
@@ -444,7 +444,7 @@
 }
 .pair-results .portrait,
 .phone .portrait {
-  width: clamp(38px, 6.5dvh, 66px);
+  width: clamp(46px, 8dvh, 82px);
   margin-right: 4px;
 }
 @media (max-height: 550px) {
@@ -537,6 +537,7 @@
   font-size: 0.86em;
 }
 .intermission {
+  grid-column: 1 / -1;
   padding: 12px;
   border-radius: 18px;
   margin-top: 14px;
@@ -547,6 +548,14 @@
   flex: 1;
   font-size: 16px;
   text-align: left;
+}
+.intermission strong {
+  font-size: clamp(18px, 2.6dvh, 24px);
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+.intermission b {
+  font-size: 1em;
 }
 .intermission button.secondary {
   min-height: 44px;

@@ -106,7 +106,9 @@ export function candidate(marks: Mark[], width: number, height: number) {
   // Reject collapsed torsos inferred from close-ups of a head and shoulders.
   if (rise < Math.abs(shift) || shoulders > length * 1.25) return null
   const quality = marks.reduce((sum, mark) => sum + (mark.visibility ?? 1), 0)
-  return { body, x, y, size: length / width, quality, nose: marks[0] }
+  const eyes = [marks[2], marks[5]]
+  const mouth = [marks[9], marks[10]]
+  return { body, x, y, size: length / width, quality, nose: marks[0], eyes, mouth }
 }
 
 export type Candidate = NonNullable<ReturnType<typeof candidate>>

@@ -588,6 +588,27 @@ test('A face alone shows a mirror and permits starting before stepping back', as
   await expect(page.locator('.breakdown').getByText('未识别')).toHaveCount(0)
 })
 
+test('A setup portrait survives leaving the frame and a zero-score round', async ({ page }) => {
+  await page.goto('/?song=52')
+  await mockCamera(page)
+  await button(page, '开始跳舞').click()
+  await button(page, /本机摄像头/).click()
+  await expect(page.getByText('退后，让肩膀和腰入镜')).toBeVisible(modelLoad)
+  await page.evaluate(() => (document.body.dataset.covered = 'true'))
+  await expect(page.getByText('请站到镜头前，让全身入镜')).toBeVisible()
+  await button(page, '开始跟跳').click()
+  await finishSong(page)
+  const results = page.locator('.results')
+  await expect(results.locator('.final-score')).toHaveText('0 / 10,000')
+  await expect(results.locator('img.portrait')).toBeVisible()
+  await expect(results.getByText(/本局未捕捉到动作/)).toBeVisible()
+  await expect(results.getByText('10 秒后自动播放下一首')).toBeVisible()
+  await expect(results.getByText('Velvet Moon', { exact: true })).toBeVisible()
+  await button(page, '暂停连播').click()
+  await expect(results.getByText('连播已暂停')).toBeVisible()
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('data:image/')
+})
+
 test('A failed pose download keeps the mirror live and retry restores recognition', async ({
   page,
   context,
@@ -662,6 +683,8 @@ test('Scoring starts even if face detection cannot load', async ({ page, context
   await expect(page.getByText('人脸提示不可用')).toBeVisible()
   await button(page, '开始跟跳').click()
   await expectScore(page)
+  await finishSong(page)
+  await expect(page.locator('.final-score img.portrait')).toHaveCount(1)
 })
 
 test('A real pose and face pass through MediaPipe, then capture stops', async ({

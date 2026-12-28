@@ -121,7 +121,9 @@ test('Portrait camera recognizes tilted dancers and respects a manual player cho
   expect(await page.evaluate(() => JSON.stringify(localStorage).includes('image/jpeg'))).toBe(false)
 })
 
-test('Two faces alone give specific setup help and no dance points', async ({ page }) => {
+test('Two faces alone give two portraits and no dance points in explicit duo mode', async ({
+  page,
+}) => {
   await page.goto('/')
   await pairCamera(page)
   await page.evaluate(() => (document.body.dataset.faces = 'yes'))
@@ -135,7 +137,11 @@ test('Two faces alone give specific setup help and no dance points', async ({ pa
   await page.waitForFunction(() => document.querySelector('audio')!.currentTime > 6)
   await finish(page)
   await expect(page.locator('.pair-results .final-score')).toHaveText(['0', '0'])
-  await expect(page.locator('img.portrait')).toHaveCount(0)
+  await expect(page.locator('img.portrait')).toHaveCount(2)
+  const photos = await page
+    .locator('img.portrait')
+    .evaluateAll((list) => list.map((image) => image.getAttribute('src')))
+  expect(new Set(photos).size).toBe(2)
 })
 
 test('Automatic mode drops a departed second player and records only one score', async ({

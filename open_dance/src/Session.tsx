@@ -12,7 +12,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 
 import { best, bestKey, clock, music, playMusic, songs, stage } from './catalog'
 import { demoPair } from './coach'
@@ -20,7 +20,7 @@ import { chart, danceAt, target } from './dance'
 import type { Track } from './dance'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { AutoDuo, cameraHint, confirmedCount, Partners, startPrompt } from './duo'
-import { BreakGestures, Countdown, crossed } from './gestures'
+import { BreakGestures, Countdown, crossed, restLabel, restSeconds } from './gestures'
 import { RoundPortraits } from './portraits'
 import { Review } from './Review'
 import { captureTime, handsUp, Judge, nobody, scoringNames, signalTimeoutMs, solo } from './score'
@@ -72,6 +72,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const [seconds, setSeconds] = useState(6)
   const [chained, setChained] = useState(false)
   const [rest, setRest] = useState(false)
+  const remainingRest = useRef(0)
   const [reading, setFrame] = useState<Players | null>(null)
   const [playerMode, setPlayerMode] = useState<PlayerMode>('auto')
   const [scoring, setScoring] = useState<Scoring>('relaxed')
@@ -79,6 +80,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const partners = useTracker(() => new Partners())
   const portraits = useTracker(() => new RoundPortraits())
   const [photos, setPhotos] = useState<string[]>([])
+  const [privatePhoto, setPrivatePhoto] = useState(false)
   const attendance = useTracker(() => new AutoDuo())
   const [autoDuo, setAutoDuo] = useState(false)
   const [showSelf, setShowSelf] = useState(true)
@@ -120,6 +122,8 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     if (state === 'result' && !resting) return
     if (!Number.isFinite(latency) || latency < 0 || latency >= signalTimeoutMs) return
     if (phoneHint) setPhoneHint('')
+    if (mode === 'local' && (configuring || state === 'playing'))
+      portraits.current.observe(pair, duo, now)
     // Let a slow camera preview and start manually without acting on a stale gesture.
     if (state !== 'playing' && latency >= 500) {
       if (!resting) setFrame(pair)
@@ -148,14 +152,13 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       prepare(nextTrack, true)
       return
     }
-    if (counting) {
-      const allVisible = !blocked && !confirming && dancers.every((p) => p.body && !crossed(p.body))
+    if (counting && configuring && !blocked) {
+      const allVisible = !confirming && dancers.every((p) => p.body && !crossed(p.body))
       setPresent(allVisible)
       const remaining = countdown.current.observe(allVisible, now)
       setSeconds(remaining)
       if (!remaining) {
-        if (resting && nextTrack) prepare(nextTrack, true)
-        else start(mode, false, pair)
+        start(mode, false, pair)
         return
       }
     }
@@ -192,7 +195,6 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     const positioned = duo && !configuring ? partners.current.place(pair, now) : pair
     setFrame(positioned)
     if (state === 'playing' && audio.current!.readyState >= 3) {
-      if (!remote) portraits.current.observe(pair, !!partner, now)
       const sampleTime = captureTime(audio.current!, latency)
       if (sampleTime < lastSample.current) return
       lastSample.current = sampleTime
@@ -210,7 +212,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     local && (state !== 'result' || resting),
     practice ? undefined : capture,
     scanMode,
-    state === 'playing' && !practice,
+    mode === 'local' && (configuring || state === 'playing'),
   )
   const phone = usePair(
     remote,
@@ -222,6 +224,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
         song === track.id &&
         Array.isArray(images)
       ) {
+        setPrivatePhoto(images.length === 0)
         setPhotos(images.slice(0, partner ? 2 : 1))
       }
       if (action === 'hold' && waiting) setHold(true)
@@ -270,7 +273,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   useEffect(() => {
     attendance.current = new AutoDuo()
     setAutoDuo(false)
-  }, [mode, scanMode, configuring, status, phoneHint])
+  }, [mode, scanMode, waiting, status, phoneHint])
 
   useEffect(() => {
     raisedAt.current = 0
@@ -292,7 +295,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     if (!waiting || !remote || phone.status) return
     phone.peer.current?.send({
       action: 'countdown',
-      seconds: counting && present ? seconds : undefined,
+      seconds: resting || (counting && present) ? seconds : undefined,
       hold,
       rest: resting,
       next: nextTrack?.id,
@@ -317,6 +320,27 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     return () => clearTimeout(idle)
   }, [resting])
 
+  const advancePlaylist = useEffectEvent(() => {
+    if (resting && counting && nextTrack) prepare(nextTrack, true, 0)
+  })
+  useEffect(() => {
+    if (!resting || !counting) return
+    const end = performance.now() + remainingRest.current
+    let timer = 0
+    function tick() {
+      const ms = end - performance.now()
+      if (ms <= 0) return advancePlaylist()
+      const left = Math.ceil(ms / 1000)
+      setSeconds(left)
+      timer = window.setTimeout(tick, ms - (left - 1) * 1000)
+    }
+    tick()
+    return () => {
+      clearTimeout(timer)
+      remainingRest.current = Math.max(0, end - performance.now())
+    }
+  }, [resting, counting])
+
   function stopRest() {
     setRest(false)
     if (remote) phone.peer.current?.send({ action: 'countdown', rest: false })
@@ -332,8 +356,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     logEvent('人数设置 · ' + { auto: '自动', solo: '单人', duo: '双人' }[choice])
   }
 
-  function prepare(song: Track, chain = false) {
-    const delay = chain ? 3 : 6
+  function prepare(song: Track, chain = false, delay = chain ? 3 : 6) {
     countdown.current = new Countdown(delay)
     controls.current.reset(performance.now())
     setSeconds(delay)
@@ -343,8 +366,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     setChained(chain)
     raisedAt.current = 0
     setHolding(0)
-    setAutoDuo(false)
-    attendance.current = new AutoDuo()
+    if (delay) {
+      setAutoDuo(false)
+      attendance.current = new AutoDuo()
+    }
     portraits.current = new RoundPortraits()
     setPhotos([])
     if (practice || demo) {
@@ -375,7 +400,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       setHold(false)
       setRest(false)
       setChained(false)
-      portraits.current = new RoundPortraits()
+      setPrivatePhoto(false)
       setPhotos([])
       player.currentTime = 0
       partners.current = new Partners()
@@ -455,6 +480,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
 
   function back() {
     if (state === 'setup' && mode !== 'choose' && !(remote && status)) {
+      portraits.current = new RoundPortraits()
       change('choose')
       setFrame(null)
       setError('')
@@ -469,8 +495,8 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     controls.current.reset(lastFinished.current)
     requireRelease.current = true
     setPresent(false)
-    countdown.current = new Countdown(15)
-    setSeconds(15)
+    remainingRest.current = restSeconds * 1000
+    setSeconds(restSeconds)
     setRest(continuous)
     setHold(false)
     if (practice) audio.current!.playbackRate = 1
@@ -551,6 +577,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     }
     const hide = () => {
       if (document.hidden && state === 'playing') pause()
+      if (document.hidden && resting) setHold(true)
     }
     window.addEventListener('keydown', key)
     document.addEventListener('visibilitychange', hide)
@@ -558,7 +585,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       window.removeEventListener('keydown', key)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [state, mode, status, ready, track])
+  }, [state, mode, status, ready, track, resting])
 
   return (
     <main
@@ -911,10 +938,28 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                   )}
                 </span>
               </div>
+              {resting && (
+                <div className="intermission">
+                  <div>
+                    <strong>{restLabel(seconds, hold)}</strong>
+                    <b>{nextTrack?.title}</b>
+                    <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                  </div>
+                  <button className="secondary" onClick={() => setHold(!hold)}>
+                    {hold ? '恢复连播' : '暂停连播'}
+                  </button>
+                  <button className="circle" aria-label="结束连播并关闭镜头" onClick={stopRest}>
+                    <X />
+                  </button>
+                </div>
+              )}
               <p className="note">
-                {partner
-                  ? '点上方分数切换玩家 · 每人满分 10,000'
-                  : '动作匹配度 · 节拍与动作变化另计'}
+                {privatePhoto && '头像仅在手机显示 · '}
+                {!result.hits.some((hit) => hit.pose)
+                  ? '本局未捕捉到动作，请退后让肩膀和腰入镜'
+                  : partner
+                    ? '点上方分数切换玩家 · 每人满分 10,000'
+                    : '动作匹配度 · 节拍与动作变化另计'}
               </p>
               <Parts
                 values={Array.from(
@@ -940,23 +985,6 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               返回曲库
             </button>
           </div>
-          {resting && (
-            <div className="intermission">
-              <div>
-                <strong>
-                  {hold ? '连播已暂停' : present ? seconds + ' 秒后继续' : '等你入镜'} ·{' '}
-                  {nextTrack?.title}
-                </strong>
-                <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
-              </div>
-              <button className="secondary" onClick={() => setHold(!hold)}>
-                {hold ? '恢复连播' : '暂停连播'}
-              </button>
-              <button className="circle" aria-label="结束连播并关闭镜头" onClick={stopRest}>
-                <X />
-              </button>
-            </div>
-          )}
           <div className="after-song" onClickCapture={resting ? stopRest : undefined}>
             {!practice && (
               <Review

@@ -3,6 +3,12 @@ import type { Body } from './dance'
 import { handsUp, solo, visible } from './score'
 import type { Players } from './score'
 
+export const restSeconds = 10
+
+export function restLabel(seconds = restSeconds, hold = false) {
+  return hold ? '连播已暂停' : seconds + ' 秒后自动播放下一首'
+}
+
 function torso(b: Body) {
   const shoulders = mid(b.leftArm[0], b.rightArm[0])
   const hips = mid(b.leftLeg[0], b.rightLeg[0])
