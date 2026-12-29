@@ -1,4 +1,5 @@
 .studio
+AGENTS.md
 .vercel
 node_modules
 dist
