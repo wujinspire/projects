@@ -15,7 +15,8 @@ Open Dance 使用独立的曲库、角色、动作和计分逻辑。
 | [Cherry Circuit](https://dance.jinspire.dev/?song=51) | K-pop · Dance Pop | 2:54 | 122 | 168 | 左右踏步、比心，合掌再翻掌 |
 
 其余曲目从 2 分 09 秒到 4 分 43 秒不等。
-原编号 11–50 的 40 首已从曲库、分享选曲和生产部署中隐藏，保留[旧舞谱](scripts/hidden.json)和原文件。
+编号 11–50 的 40 首已从曲库、分享选曲和生产部署中隐藏，仓库保留[旧舞谱](scripts/hidden.json)。
+全部 [60 首 MP3](public/music/) 均可从仓库免费下载，包括这 40 首。
 
 ## 手机连播与手势
 
@@ -209,7 +210,8 @@ E2E_URL=https://opendance.vercel.app E2E_CATALOG=1 E2E_FULL=1 npm run e2e
 
 ## 资源与部署
 
-器乐由 Sound 生成并转为 MP3。用 FFmpeg 的 EBU R128 滤镜测量整首成品的综合响度，
+器乐由 [OpenAI Sound](https://help.openai.com/en/articles/20001764-generating-sound-in-chatgpt-and-codex)
+生成并转为 MP3。用 FFmpeg 的 EBU R128 滤镜测量整首成品的综合响度，
 按 −18.5 LUFS 计算试听和跟跳共用的播放音量，最高为 1，不在曲中压低重音。
 未使用第三方商业录音，未核实这些生成曲目属于公版或 CC0。
 [曲目封面和舞台](public/art)来自 ImageGen，领舞在本地实时绘制。
