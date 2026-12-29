@@ -266,6 +266,57 @@ def validate_changes(data: dict) -> None:
     assert len(kings) == 379 and len(missed) == 400
     assert all(exposed[b]["oldEq"] > data["boards"][b]["btn"]["eq"] for b in kings)
     assert sum(exposed[b]["oldEq"] < data["boards"][b]["btn"]["eq"] for b in missed) == 386
+    for bucket, frequency, delta in [(kings, 21.2, 1.20), (missed, 23.7, -.59)]:
+        total = sum(data["boards"][b]["p"] for b in bucket)
+        shift = sum(
+            data["boards"][b]["p"] * (exposed[b]["oldEq"] - data["boards"][b]["btn"]["eq"])
+            for b in bucket
+        )
+        assert round(100 * total, 1) == frequency and round(100 * shift / total, 2) == delta
+    cross = data["cross"]["boards"]
+    tests = set(data["confirm"]["test"])
+    assert cross.keys() == tests and not tests & data["paired"].keys()
+    for v in list(cross.values()) + list(data["paired"].values()):
+        assert len(v["oldMix"]) == 5 and min(v["oldMix"]) >= 0
+        assert abs(sum(v["oldMix"]) - 1) < 1e-7
+        assert abs(sum(v["oldMix"][1:]) - v["oldBet"]) < 1e-7
+    for b, alt in cross.items():
+        assert abs(alt["oldEq"] - exposed[b]["oldEq"]) < 1.e-6
+        group = data["boards"][b]["group"]
+        residual = sum(
+            row["p"] for name, row in data["boards"].items()
+            if row["group"] == group and (name in tests or name not in data["solutions"])
+        )
+        assert abs(2 * alt["weight"] - residual) < 1e-8
+    buckets = {
+        "K": tests & kings,
+        "noHit": tests & missed,
+        "other": tests - kings - missed,
+        "all": tests,
+    }
+    assert [len(v) for v in buckets.values()] == [18, 28, 52, 98]
+    for name, items in buckets.items():
+        record = data["cross"]["metrics"][name]
+        weights = {b: cross[b]["weight"] for b in items}
+        total = sum(weights.values())
+        assert len(items) == record["n"] and abs(total - record["mass"]) < 1e-8
+        old = {b: cross[b]["oldBet"] for b in items}
+        new = {b: data["solutions"][b]["bet"] for b in items}
+        change = {b: new[b] - old[b] for b in items}
+        for k, values in [("oldBet", old), ("newBet", new), ("change", change)]:
+            avg = sum(weights[b] * value for b, value in values.items()) / total
+            assert abs(avg - record[k]) < 1e-6
+        assert abs(record["sizes"][0] + record["change"]) < 1.e-6
+        for i, value in enumerate(record["sizes"][1:]):
+            observed = sum(
+                weights[b] * (data["solutions"][b]["response"][i]["freq"] - cross[b]["oldMix"][i+1])
+                for b in items
+            )
+            assert abs(observed / total - value) < 1.e-6
+        assert record["lower"] == sum(d < 0 for d in change.values())
+        assert record["higher"] == sum(d > 0 for d in change.values())
+        assert record["lower5"] == sum(d <= -.05 for d in change.values())
+        assert record["higher5"] == sum(d >= .05 for d in change.values())
 
 
 def validate_order(data: dict) -> None:
@@ -299,5 +350,5 @@ if __name__ == "__main__":
         "1,755 boards, 13 families, 49 groups,",
         len(payload["solutions"]), "solves,",
         len(payload["training"]), "drills,",
-        len(payload["paired"]), "paired checks",
+        len(payload["paired"]) + len(payload["cross"]["boards"]), "paired checks",
     )
