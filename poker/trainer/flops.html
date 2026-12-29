@@ -200,6 +200,15 @@ footer p {margin-top:6px}
   .mini .card {height:21px;width:23px}
   nav a {font-size:14px}
 }
+.sizes table {font-size:13px}
+.sizes td,.sizes th {white-space:nowrap;padding:5px 1px;text-align:right}
+.sizes td:nth-child(2) {color:var(--btn);font-weight:630}
+.sizes td:first-child,.sizes th:first-child {text-align:left}
+@media (max-width:410px) {
+  .sizes {padding:12px 9px}
+  .sizes table {font-size:12px;border-spacing:1px}
+  .sizes .mini .card {width:21px}
+}
 .quiz-top,.quiz-foot,.summary-line,.action-line,.reveal-line,.quiz-head,.answers,.trial {
   display:flex;align-items:center;gap:10px;
 }
@@ -460,6 +469,7 @@ function solver(b) {
   return '<section class="panel"><div class="line"><h2>BTN 怎么打</h2>'+
     '<span class="small">BB 已过牌</span></div><div class="bars">'+bars+'</div>'+
     hint('过牌与四档下注同时求解。显示整个范围的频率。')+'</section>'+
+    comparePreflop(b)+
     '<section class="panel"><div class="line"><h2>BB 的反应与权益剥夺</h2></div>'+
     response+
     guide('面对所有实际下注，BB 平均弃掉 '+pct(info.fold)+'。被弃掉的牌仍有 '+
@@ -509,6 +519,20 @@ function groupPage(i,sub=false) {
   return banner+(d.sample?samplePanel(d.sample)+example:example+actions)+rows+
     players(d)+population(d)+exactLinks(subset)+all
 }
+function peers(b) {
+  const list = boards[b].neighbors
+  if (!list) return ''
+  const avg = sum(list.map(t=>solutions[t].bet))/list.length
+  const body = list.map(t=>'<tr><td>'+tag('b/'+t,cards(t,true))+'</td>'+
+    '<td>'+pct(boards[t].btn.eq)+'</td><td>'+pct(solutions[t].bet)+'</td></tr>').join('')
+  const text = solutions[b]?'这张牌实际求解为 '+pct(solutions[b].bet)+'，与均值相差 '+
+    pp(Math.abs(solutions[b].bet-avg))+' 个百分点。':'没有给这张牌面单独求解，不能把均值当成答案。'
+  return fold('分布最接近的 5 张牌怎么打？',
+    '<p>这五张已解面平均下注 '+pct(avg)+'。'+text+'</p>'+
+    '<table><thead><tr><th>对照牌面</th><th>BTN 权益</th><th>BTN 下注</th></tr></thead>'+
+    '<tbody>'+body+'</tbody></table>'+
+    hint('从 257 张建模样本里按分组所用距离取最近五张，等权平均。无需属于同一细类。'))
+}
 function boardPage(code) {
   if (!/^(?:[2-9TJQKA][shdc]){3}$/.test(code) || new Set(code.match(/../g)).size!==3)
     return finder()
@@ -520,13 +544,16 @@ function boardPage(code) {
     tag('find','查别的牌面')+'</div><section class="hero">'+cards(code)+
     '<h1>'+root.label+'</h1>'+hint('细类 · '+leaf.label)+
     hint('含 '+d.n+' 种等价花色，占全部翻牌 '+pct(d.p,3)+'。')+'</section>'
+  const status = STUDY.confirm?.test.includes(b)?hint('独立检验面 · 未参与选题和排序'):''
   const name = code!==b?hint('等价牌面 '+cards(b,true)+'，花色重命名后策略相同。'):''
+  const practiceKey = training.findIndex(q=>q.board===b)
+  const start = practiceKey<0?'':'<div class="links">'+pill('train/'+practiceKey,'练这张牌 ›')+'</div>'
   const answer = solutions[b]?solver(b):
     guide('这张牌已算出完整权益分布，尚未求解这张的下注策略。'+
           '可对照同类已求解牌面，具体频率不能直接照搬。')
   const near = !solutions[b] && d.nearest?
     '<div class="line"><span class="small">同类中权益分布最接近</span>'+boardLink(d.nearest)+'</div>':''
-  return layout+name+answer+near+players(d)+exactLinks(children(d.group),b)+
+  return layout+name+status+start+answer+peers(b)+near+players(d)+exactLinks(children(d.group),b)+
     '<div class="links">'+pill('l/'+d.group,'看同一细类')+
     pill('g/'+leaf.parent,'看主类')+pill('find/'+b[0]+b[2]+b[4],'换花色')+'</div>'
 }
@@ -538,6 +565,59 @@ function parseBoard(value) {
   if (!/^(?:[2-9tjqka][shdc]){3}$/i.test(clean)) return ''
   const pairs = clean.match(/../g).map(([r,s])=>r.toUpperCase()+s.toLowerCase())
   return new Set(pairs).size===3?pairs.join(''):''
+}
+const points = b => b[0]+b[2]+b[4]
+const suitCount = b => new Set([b[1],b[3],b[5]]).size
+function compareSizes(keys) {
+  const ready = keys.filter(b=>solutions[b])
+  if (ready.length<2) return ''
+  const header = ['翻牌','总下注','33%','50%','66%','满池']
+  const top = header.map(s=>'<th>'+s+'</th>').join('')
+  const body = ready.map(b=>{
+    const result = solutions[b]
+    const values = [result.bet,...result.mix.slice(1).map(n=>n/1000)]
+    return '<tr><td>'+tag('b/'+b,cards(b,true))+'</td>'+
+      values.map(v=>'<td>'+(v<.001?'&lt;0.1':pp(v))+'</td>').join('')+'</tr>'
+  }).join('')
+  return '<section class="panel sizes"><h3>只换花色 · BTN 下注率</h3>'+
+    '<table><thead><tr>'+top+'</tr></thead><tbody>'+body+'</tbody></table>'+
+    hint('只列独立求解过的花色。数值为百分比，后四列均以全部 BTN 行动为分母。')+
+    tag('suits','看更多同点数对照 ›')+'</section>'
+}
+function pairedRanks() {
+  const rows = []
+  for(const b of solverKeys.filter(b=>suitCount(b)===3)){
+    const list = solverKeys.filter(t=>points(t)===points(b) && suitCount(t)===2)
+    if(!list.length) continue
+    const p = sum(list.map(t=>boards[t].p))
+    const two = sum(list.map(t=>boards[t].p*solutions[t].bet))/p
+    const rainbow = solutions[b].bet
+    const r = points(b)
+    rows.push({r,paired:new Set(r).size===2,two,rainbow,n:list.length,diff:rainbow-two})
+  }
+  return rows.sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff))
+}
+function textureTable(rows) {
+  if (!rows.length) return ''
+  const labels = ['点数','彩虹','双花','差值']
+  const header = labels.map((v,i)=>'<span class="'+(i?'cell':'name')+'">'+v+'</span>').join('')
+  const values = rows.map(q=>'<a class="row" href="#find/'+q.r+'"><span class="name">'+
+    q.r+'<span class="subline">'+q.n+' 种双花已解</span></span>'+
+    '<span class="cell">'+pct(q.rainbow)+'</span><span class="cell">'+pct(q.two)+'</span>'+
+    '<span class="cell reach">'+sign(q.diff)+'</span></a>').join('')
+  return '<div class="listing"><div class="row labels">'+header+'</div>'+values+'</div>'
+}
+function textures() {
+  const all = pairedRanks()
+  const regular = all.filter(x=>!x.paired)
+  const paired = all.filter(x=>x.paired)
+  const positive = regular.filter(x=>x.diff>0).length
+  return '<div class="breadcrumbs">'+back('find','查翻牌')+tag('method','计算方法')+'</div>'+
+    '<h1>同点数，只换花色</h1>'+guide('在两种花色都求解过的 '+regular.length+
+    ' 组无对翻牌中，'+positive+' 组的 BTN 在彩虹面下注更多。点击点数可比较四档尺度。')+
+    hint('差值为彩虹减双花，单位是百分点。若同一点数有多种已解双花，按各自发牌概率平均。'+
+    '这些对照来自已求解子集，未覆盖所有点数，不代表整体发生率。')+
+    '<h2>无对</h2>'+textureTable(regular)+(paired.length?'<h2>公对</h2>'+textureTable(paired):'')
 }
 function finder(query='') {
   const match = parseBoard(query)
@@ -553,18 +633,19 @@ function finder(query='') {
       '<span class="cell">'+pct(d.btn.e80)+'</span>'+
       '<span class="cell">'+pp(d.btn.abs)+'</span></a>'
   }).join('')
-  const examples = ['AK7','T98','QQ6','A54','662','777'].map(s=>pill('find/'+s,s)).join('')
+  const examples = ['K63','843','AK7','T98','QQ6','A54','662','777'].map(s=>pill('find/'+s,s)).join('')
   return title('所有 1,755 种等价牌面')+'<h1>查翻牌</h1>'+
     hint('输入三个点数比较花色，或用 s / h / d / c 指定黑桃、红桃、方块、梅花。')+
     '<form id="lookup"><input type="text" name="board" value="'+r+'" required maxlength="32" '+
     'spellcheck="false" autocomplete="off" aria-label="翻牌" placeholder="AK7 或 AsKh7h">'+
     '<button class="primary" type="submit">查看</button></form>'+
     '<p role="alert" id="problem" class="error"></p><div class="search-links">'+examples+'</div>'+
+    (r?'':'<div class="links">'+pill('suits','同点数，只换花色 ›')+'</div>')+
     (r?'<div class="legend"><span>'+sorted.length+' 种花色结构</span><span>以下为 BTN 数据</span>'+
       '</div><div class="listing"><div class="row labels"><span class="name">翻牌</span>'+
       '<span class="cell">权益</span><span class="cell">强牌</span>'+
       '<span class="cell">波动</span></div>'+items+'</div>'+
-      hint('强牌指权益至少 80% 的组合。波动是到转牌的平均权益变化幅度，单位为百分点。'):'')+
+      hint('强牌指权益至少 80% 的组合。波动是到转牌的平均权益变化幅度，单位为百分点。')+compareSizes(sorted):'')+
     '<div class="panel"><h3>已算出具体打法</h3><div class="links">'+
     solverKeys.slice(0,6).map(boardLink).join('')+'</div><div class="links">'+
     tag('solved','看全部 '+solverKeys.length+' 张 ›')+'</div></div>'
@@ -580,22 +661,69 @@ function solved() {
   return title('过牌 / 33% / 50% / 66% / 满池')+'<h1>已求解牌面</h1>'+
     hint(solverKeys.length+' 张翻牌分别求解。点牌面看五个动作、BB 应对和弃牌权益。')+items
 }
+function checkNewFlops() {
+  const hold = STUDY.confirm
+  if (!hold) return ''
+  const counts = [0,1,2].map(n=>hold.repeats.filter(v=>v.times===n).length)
+  const v = hold.metrics
+  const stats = [['不分组',v.overall],['7 个起点',v.seed],['13 主类',v.parent],
+    ['49 细类',v.leaf],['分布最近 5 张',v.nearest5]]
+  const rows = stats.map(([name,x])=>'<tr><td>'+name+'</td><td>'+pp(x[0])+' 点</td>'+
+    '<td>'+pp(x[1])+' 点</td></tr>').join('')
+  return '<section class="panel"><h2>拿全新的翻牌检验</h2>'+
+    '<p>锁定题目和排名后，从其余牌面中每个细类另抽两张，再分别求解。'+
+    '这 '+hold.test.length+' 张不参加选题、分组打法估计或排序。'+
+    '检验按剩余牌面的发牌概率加权，剩余部分占全部翻牌的 '+pct(hold.mass,2)+'。</p>'+
+    '<table><thead><tr><th>预测依据</th><th>总下注率误差</th><th>五动作距离</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table>'+
+    '<p>'+training.length+' 道题中，'+counts[2]+' 道在两张新面上都重现，'+counts[1]+
+    ' 道在其中一张重现，'+counts[0]+' 道都未重现。</p>'+
+    hint('重现要求同位置、同类牌出现同一类有代价的错误。BB 还要求面对同样的下注尺度。'+
+    '每个细类只额外抽两张，不能据此认定打法适用于全组。')+'</section>'
+}
+function comparePreflop(b) {
+  const t = STUDY.paired?.[b]
+  if (!t) return ''
+  const info = solutions[b]
+  const diff = info.bet-t.oldBet
+  const body = '<table><thead><tr><th>BB 再加注</th><th>BTN 权益</th><th>BTN 下注</th></tr></thead>'+
+    '<tbody><tr><td>9.8%</td><td>'+pct(t.oldEq)+'</td><td>'+pct(t.oldBet)+'</td></tr>'+
+    '<tr><td>7.1%</td><td>'+pct(boards[b].btn.eq)+'</td><td>'+pct(info.bet)+'</td></tr></tbody></table>'
+  return fold('BB 少做 3-bet 有多大影响？',body+
+    '<p>将 BB 的 A7o、K9o、KJo 改为跟注，BTN 总下注率变化 '+sign(diff)+' 个百分点。'+
+    '按新版底牌权重、BB 回应和后续策略，只对比 BTN 首次决策，新版减旧版为 '+
+    (t.ev>=0?'+':'')+t.ev.toFixed(4)+' BB。</p>'+
+    hint('不同范围各自求解。EV 差很小时，需考虑求解误差。')+
+    '<a href="ranges.html#paired">看其他对照 ›</a>')
+}
 function validation() {
-  const reach = sum(solverKeys.map(b=>boards[b].p))
-  return '<section class="panel"><h2>这批题覆盖哪些翻牌？</h2>'+
-    '<p>权益分布与分组覆盖全部翻牌。练习取自已求解的 '+solverKeys.length+
-    ' 张牌面，含等价花色的合计发牌概率为 '+pct(reach,2)+'。只按各牌面自己的实际出现率计分。</p>'+
-    '<p>每题去掉目标细类，再看其他细类同位置、同牌型的动作，至少需要八张参照面。'+
-    'BTN 先比较过牌和所有下注，若下注更常见就取最常用的尺度。BB 对同一档下注取最常用动作。'+
-    '这个简化策略没有测量现实玩家的错误率。</p>'+
-    '<p>照搬这个动作至少损失 0.08 BB 并超过该面整体收敛差距五倍。'+
-    '该动作在本手使用不超过 5%，比较的下注尺度在整个范围至少使用 2%。'+
-    '同样的偏差要在其他至少三张已求解翻牌上出现。每面至多选一题 BTN 和一题 BB。</p>'+
-    '<p>按每一万次 BTN 对 BB 进入翻牌，乘本面出现率、到达决策节点的概率、'+
-    '符合条件的同类组合占比和平均 EV 损失。价值榜按单题排序，练习时相同牌面相邻，'+
-    '按本面最高分排序。不同题目可能重叠，不能相加推算赢率。</p>'+
-    '<p>判分接受与最佳 EV 相差不超过 0.05 BB 或五倍收敛差距的动作，取较大者。'+
-    '这些选项至少占这手牌 95% 的策略频率。</p></section>'
+  const v=STUDY.cv
+  if(!v) return ''
+  const mae = x=>pp(x[0])+' 点'
+  const tv = x=>pp(x[1])+' 点'
+  return '<section class="panel"><h2>分组能预测打法吗？</h2>'+
+    '<p>每个细类保留主类和细类代表面。剩余牌面按发牌概率系统抽取 4 张，'+
+    '用随机起点和固定种子，一共 196 张检验面。代表面只给自己的真实权重，'+
+    '本类其余概率由 4 张抽样面均分。另两张对照面不参与估计。</p>'+
+    '<p>每轮每个细类藏起一张，另外三张和代表面用来估计打法。四轮后每张抽样面都恰好'+
+    '被检验一次。数值越小，对未见牌面的预测越接近。</p>'+
+    '<table><thead><tr><th>预测依据</th><th>总下注率误差</th><th>五动作距离</th></tr></thead><tbody>'+
+    [['不分组',v.overall],['7 个起点',v.seed],['13 主类',v.parent],['49 细类',v.leaf],
+     ['分布最近 5 张',v.nearest5]].map(([name,x])=>
+      '<tr><td>'+name+'</td><td>'+mae(x)+'</td><td>'+tv(x)+'</td></tr>').join('')+
+    '</tbody></table>'+hint('总下注率取绝对误差，五动作距离取五个频率绝对差之和的一半。'+
+    '均按留出的样本权重平均，单位为百分点。最后一行在可用样本中按分组所用距离，'+
+    '取最接近的五张牌面，等权平均其策略，不限分组。')+'</section>'+
+    '<section class="panel"><h2>练习价值</h2>'+
+    '<p>拿掉目标细类后，看相同位置和牌型在其他细类的策略。BTN 先比较下注和过牌，'+
+    '若更常下注就取最常用的尺度。BB 在面对相同尺度时取最常用动作。'+
+    '这些是用来检验的简化打法，不代表实际玩家习惯。</p>'+
+    '<p>只选照搬常用动作会损失至少 0.08 BB 且超过整体收敛差距五倍的组合。'+
+    '该动作在本手的频率至多 5%。筛选时，比较的下注尺度都须在全范围达到 2%。同一类偏差还需在本细类 4 个检验面中至少 2 个出现。'+
+    '可接受动作与最高 EV 相差至多 0.05 BB 或五倍收敛差距，取较大者。</p>'+
+    '<p>估计每一万次到达这条翻牌路线时的同类机会，乘以每次照搬打法的平均损失。'+
+    '面对下注的题先乘以实际下注到该尺度的频率。按组内最高单题价值排练习顺序，'+
+    '榜单按单题价值排序。不同场景与组合可能重叠，分数不能相加推算赢率。</p></section>'
 }
 function methods() {
   return '<div class="breadcrumbs">'+back('atlas','翻牌分组')+'</div>'+
@@ -637,11 +765,23 @@ function methods() {
     '<p>共 70,939 次 BB 面对开池，其中 12,681 次到达 BB 过牌、轮到 BTN。'+
     '收紧到六人桌、开池 2.5 BB、有效 80–120 BB 后，分别只剩 123 和 17 次。'+
     '历史样本只用来描述当时的动作。无法从未展示的底牌反推诈唬比例或当前玩家池倾向。</p></section>'+
-    validation()+population(total)
+    validation()+checkNewFlops()+population(total)
 }
-const progressKey = 'btn-bb-71-exact-v1'
-const saved = JSON.parse(localStorage.getItem(progressKey)||'{}')
-const state = {index:0,answers:{},...saved}
+const progressKey = 'btn-bb-71-flop-v1'
+const questionId = q => q.board+q.hand+'-'+q.size
+function restore() {
+  const current = localStorage.getItem(progressKey)
+  if (current) return JSON.parse(current)
+  const prev = JSON.parse(localStorage.getItem('btn-bb-71-exact-v1')||'{}')
+  const answers = {}
+  for (const q of training) {
+    const id = questionId(q)
+    const pick = prev.answers?.[id]
+    if (Number.isInteger(pick) && pick>=0 && pick<q.ev.length) answers[id]=pick
+  }
+  return {index:0,answers}
+}
+const state = restore()
 const prices = [0,1.82,2.75,3.63,5.50]
 const actionNames = q => q.size?['弃牌','跟注','加注']:menu
 const amount = n => n.toFixed(2).replace(/0$/,'').replace(/\.0$/,'')
@@ -671,7 +811,6 @@ function describeHand(q) {
 }
 const pay = x => (Math.abs(x)<.0005?0:x).toFixed(3)
 const storeProgress = () => localStorage.setItem(progressKey,JSON.stringify(state))
-const questionId = q => q.board+q.hand+'-'+q.size
 const response = q => state.answers[questionId(q)]
 const answered = q => response(q)!==undefined
 const passed = q => q.accept.includes(response(q))
@@ -764,17 +903,25 @@ function evidence(q) {
     '，BB 弃牌范围对本手仍有 '+pct(1-q.detail.conditional[0])+' 权益。'+
     '整个 BTN 范围下注 '+pct(solutions[q.board].bet)+'，本手下注 '+pct(1-q.mix[0])+'。'
   const text = '在本面，'+q.all+' 个同类组合里有 '+q.count+' 个符合这项错法的筛选条件。'+
-    '相同错法在另外 '+q.repeat+' 张已解面上也出现过，例如 '+boardLink(q.example)+'。'
-  const loss = '每一万次 BTN 对 BB 进入翻牌，按发牌概率估计，本面这类组合会遇到 '+
-    q.opportunity.toFixed(4)+' 次。若每次都选'+usually+'，平均少 '+q.loss.toFixed(3)+
-    ' BB。相乘为 '+q.score.toFixed(4)+' BB，单题排第 '+q.rank+'。'
+    '同一细类另抽的 4 张牌面中，有 '+q.repeat+' 张也有这样的组合。'
+  const loss = '每一万次进入这种 BTN 对 BB 翻牌的机会，估计符合条件 '+q.opportunity.toFixed(2)+
+    ' 次。若每次都选'+usually+'，平均少 '+q.loss.toFixed(3)+' BB。相乘为 '+
+    q.score.toFixed(3)+' BB，单题排第 '+q.rank+'。'
+  const extra = STUDY.confirm?.repeats[q.rank-1]
+  const check = extra?fold('换两张新翻牌，错误还会重现吗？',
+    '<p>这两张未参与打分。同一错法在其中 '+extra.times+' 张出现。</p>'+
+    extra.matched.map(t=>'<div class="line">'+boardLink(t.flop)+
+      '<span>'+(t.count?t.count+' 个组合符合条件':'未找到符合条件的组合')+'</span></div>').join('')+
+    hint('只改变翻牌。保持位置、同类牌和错法一致，BB 还需面对相同尺度。'+
+      '每张牌面是否重现按全部同类组合判断。')):''
   return compare+fold('为什么容易选错','<p>'+habit+'本手使用该动作的频率为 '+pct(q.mix[q.mistake])+
     '。</p>'+odds+hint(detail)+hint(text)+hint('绿色选项与最高 EV 的差不超过 '+pay(q.tol)+' BB。'+
     '该容差用于练习判分，不能保证每手的求解误差均在此内。'))+
     fold('价值排名 · 第 '+q.rank+' 名','<p>'+loss+'</p>'+
-    hint('只计本面及等价花色，未用一张牌外推整组。该分数是假设每次都照搬的代价，'+
-    '没有测量你或其他玩家的真实犯错率。'))+
-    '<div class="links">'+pill('b/'+q.board,'看本面策略')+pill('l/'+q.group,data.label)+'</div>'
+    hint('每次拿掉一张抽样面，固定错法重新估值，在 '+q.scoreLow.toFixed(3)+' 到 '+
+      q.scoreHigh.toFixed(3)+' BB 之间。')+hint('这是假设照搬同一种打法的代价。'+
+    '它没有测量你或当下玩家实际犯错的频率。'))+
+    check+'<div class="links">'+pill('b/'+q.board,'看本面策略')+pill('l/'+q.group,data.label)+'</div>'
 }
 function practice(which) {
   if (!training.length) return atlas()
@@ -793,7 +940,7 @@ function practice(which) {
   const next = training[j+1]
   const go = next?(next.board===q.board?'同面换手':'下一题'):'看回顾'
   const controls = '<div class="quiz-foot">'+
-    (j?back('train/'+(j-1),'上一题'):'<span class="small">按同面最高价值排序</span>')+
+    (j?back('train/'+(j-1),'上一题'):'<span class="small">按组内最高价值排序</span>')+
     (was?'<button data-do="retry">重答</button>':'')+
     '<button class="primary" data-do="forward" '+(was?'':'disabled')+'>'+go+' ›</button></div>'
   return top+track(100*count/training.length)+
@@ -804,7 +951,7 @@ function practice(which) {
 }
 function ranking() {
   return '<div class="breadcrumbs">'+back('train','继续练习')+tag('recap','查看进度')+'</div>'+
-    '<h1>单题价值榜</h1>'+hint('按每万次 BTN 对 BB 翻牌的估计损失排序。仅计这张牌及等价花色。练习时同面相邻。')+
+    '<h1>单题价值榜</h1>'+hint('按每万次 BTN 对 BB 翻牌的估计损失排序。练习时相同牌面相邻。')+
     '<div class="listing quiz-value"><div class="row labels"><span class="name">题目</span>'+
     '<span class="cell">位置</span><span class="cell">价值 / BB</span></div>'+
     training.map((q,i)=>({q,i})).sort((a,b)=>a.q.rank-b.q.rank).map(({q,i})=>
@@ -812,7 +959,7 @@ function ranking() {
       '<span class="name"><span class="index">'+q.rank+'</span>'+cards(q.board,true)+
       '<span class="subline">'+(answered(q)?passed(q)?'已对':'待复习':'')+'</span></span>'+
       '<span class="cell">'+(q.size?'BB':'BTN')+'</span><span class="cell reach">'+
-      q.score.toFixed(4)+'</span></a>').join('')+'</div>'
+      q.score.toFixed(3)+'</span></a>').join('')+'</div>'
 }
 function recap() {
   const count=training.filter(answered).length
@@ -872,7 +1019,7 @@ window.addEventListener('keydown',e=>{
 
 function render() {
   const [route,key] = location.hash.slice(1).split('/')
-  const tab = ['b','find','solved'].includes(route)?'find':
+  const tab = ['b','find','solved','suits'].includes(route)?'find':
     ['train','value','recap'].includes(route)?'train':'atlas'
   const tabs = [['train','按价值练'],['atlas','看分组'],['find','查翻牌']]
   document.querySelector('nav').innerHTML = tabs.map(([id,text])=>
@@ -884,6 +1031,7 @@ function render() {
   else if (route==='l') view.innerHTML = groupPage(Number(key),true)
   else if (route==='b') view.innerHTML = boardPage(key||'')
   else if (route==='find') view.innerHTML = finder(key)
+  else if (route==='suits') view.innerHTML = textures()
   else if (route==='solved') view.innerHTML = solved()
   else if (route==='method') view.innerHTML = methods()
   else view.innerHTML = atlas()

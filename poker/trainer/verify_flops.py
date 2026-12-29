@@ -107,10 +107,11 @@ def validate_solutions(data: dict) -> None:
             assert abs(r["fold"] + r["call"] + r["raise3"] - 1) < 2e-6
 
 
+
 def validate_drills(data: dict) -> None:
     bank = data["training"]
-    assert len(bank) and len(data["solutions"]) >= 9
-    assert {q["size"] > 0 for q in bank} == {False, True}
+    groups, leaves = data["groups"], data["leaves"]
+    assert len(bank) and len(data["solutions"]) in (259, 357)
     assert set(q["rank"] for q in bank) == set(range(1, len(bank) + 1))
     assert len({(q["board"], q["hand"], q["size"]) for q in bank}) == len(bank)
     ranked = sorted(bank, key=lambda q: q["rank"])
@@ -118,11 +119,10 @@ def validate_drills(data: dict) -> None:
     last, largest, seen = "", math.inf, set()
     for q in bank:
         b, h = q["board"], q["hand"]
-        assert b in data["solutions"] and data["boards"][b]["group"] == q["group"]
+        assert b in data["solutions"] and leaves[q["group"]]["mid"] == b
         assert len(set([b[:2], b[2:4], b[4:], h[:2], h[2:]])) == 5
         assert 0 <= q["size"] <= 4
-        assert 3 <= q["repeat"] < len(data["solutions"]) and q["source"] >= 8
-        assert q["example"] in data["solutions"] and q["example"] != b
+        assert 2 <= q["repeat"] <= 4 and q["source"] >= 8
         assert 0 < q["count"] <= q["all"]
         assert len(q["ev"]) == len(q["mix"]) == (3 if q["size"] else 5)
         assert math.isclose(sum(q["mix"]), 1, abs_tol=3e-6)
@@ -151,17 +151,79 @@ def validate_drills(data: dict) -> None:
                 assert loss >= q["tol"] - 2e-6
         assert q["opportunity"] > 0 and q["loss"] > 0
         assert math.isclose(q["opportunity"] * q["loss"], q["score"], abs_tol=2e-5)
-        p = data["boards"][b]["p"]
-        assert 0 < q["mass"] <= q["reach"] <= q["branch"] <= 1
-        assert math.isclose(p * q["mass"] * 10000, q["opportunity"], abs_tol=6e-7)
-        assert math.isclose(p * q["cost"] * 10000, q["score"], abs_tol=6e-7)
-        assert math.isclose(q["cost"] / q["mass"], q["loss"], abs_tol=2e-9)
+        assert q["scoreLow"] <= q["score"] <= q["scoreHigh"]
         if last != b:
             assert b not in seen and q["score"] <= largest
             last, largest = b, q["score"]
             seen.add(b)
         else:
             assert q["score"] <= largest
+    for group in groups + leaves:
+        stats = group["sample"]
+        assert stats["n"] >= 5 and sum(stats["mix"]) == 1000
+        assert 0 <= stats["lo"] <= stats["bet"] + 1e-6
+        assert stats["bet"] <= stats["hi"] + 1e-6 <= 1.000001
+        assert math.isclose(stats["fold"] * stats["folded"], stats["denial"], abs_tol=2e-6)
+        assert math.isclose(sum(r["freq"] for r in stats["response"]), stats["bet"], abs_tol=3e-6)
+        for r in stats["response"]:
+            assert math.isclose(r["fold"] * r["equity"], r["denial"], abs_tol=2e-6)
+    assert sum(group["sample"]["n"] for group in leaves) == 257
+    for key, board in data["boards"].items():
+        if "neighbors" in board:
+            assert len(set(board["neighbors"])) == len(board["neighbors"]) == 5
+            assert key not in board["neighbors"] and set(board["neighbors"]) <= data["solutions"].keys()
+        if key not in data["solutions"]:
+            assert "neighbors" in board
+            assert board["nearest"] in data["solutions"]
+            assert board["group"] == data["boards"][board["nearest"]]["group"]
+
+
+def validate_controls(data: dict) -> None:
+    paired = data.get("paired", {})
+    if paired:
+        mids = {t["mid"] for t in data["leaves"] + data["groups"]}
+        targets = mids if len(data["solutions"]) == 357 else {g["mid"] for g in data["groups"]}
+        assert set(paired) == targets | {"Js6h4s", "QsQh6d"}
+        for b, item in paired.items():
+            assert b in data["solutions"]
+            assert 0 <= item["oldEq"] <= 1 and 0 <= item["oldBet"] <= 1
+            assert math.isfinite(item["ev"])
+    if len(data["solutions"]) == 259:
+        assert "confirm" not in data
+        return
+    audit = data["confirm"]
+    assert len(set(audit["test"])) == len(audit["test"]) == 98
+    assert set(audit["test"]) <= data["solutions"].keys()
+    leaves = Counter(data["boards"][b]["group"] for b in audit["test"])
+    assert leaves == Counter({i: 2 for i in range(49)})
+    known = data["solutions"].keys() - set(audit["test"])
+    assert math.isclose(1 - sum(data["boards"][b]["p"] for b in known),
+                        audit["mass"], abs_tol=2e-8)
+    assert all(g["mid"] in known for g in data["leaves"] + data["groups"])
+    fitted = known - {"Js6h4s", "QsQh6d"}
+    for b, detail in data["boards"].items():
+        if b not in fitted:
+            assert set(detail["neighbors"]) <= fitted
+        else:
+            assert "neighbors" not in detail
+    assert len(data["training"]) == len(audit["repeats"])
+    ordered = sorted(data["training"], key=lambda q: q["rank"])
+    for q, check in zip(ordered, audit["repeats"]):
+        assert check["rank"] == q["rank"] and q["board"] in known
+        records = check["matched"]
+        assert len({r["flop"] for r in records}) == len(records) == 2
+        assert check["times"] == sum(r["count"] > 0 for r in records)
+        for record in records:
+            b = record["flop"]
+            assert b in audit["test"] and data["boards"][b]["group"] == q["group"]
+            h = record["hand"]
+            assert bool(record["count"]) == bool(h)
+            assert record["bb"] >= 0
+            if h:
+                assert len(set([b[:2], b[2:4], b[4:], h[:2], h[2:]])) == 5
+    for values in [data["cv"], audit["metrics"]]:
+        for method in ["overall", "seed", "parent", "leaf", "nearest5"]:
+            assert len(values[method]) == 4 and all(0 <= x <= 1 for x in values[method])
 
 
 if __name__ == "__main__":
@@ -169,4 +231,10 @@ if __name__ == "__main__":
     validate_tree(payload, card_counts())
     validate_solutions(payload)
     validate_drills(payload)
-    print(len(payload["solutions"]), "verified solves,", len(payload["training"]), "ranked drills")
+    validate_controls(payload)
+    print(
+        "1,755 boards, 13 families, 49 groups,",
+        len(payload["solutions"]), "solves,",
+        len(payload["training"]), "drills,",
+        len(payload.get("paired", {})), "paired checks",
+    )
