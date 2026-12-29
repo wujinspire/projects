@@ -107,8 +107,66 @@ def validate_solutions(data: dict) -> None:
             assert abs(r["fold"] + r["call"] + r["raise3"] - 1) < 2e-6
 
 
+def validate_drills(data: dict) -> None:
+    bank = data["training"]
+    assert len(bank) and len(data["solutions"]) >= 9
+    assert {q["size"] > 0 for q in bank} == {False, True}
+    assert set(q["rank"] for q in bank) == set(range(1, len(bank) + 1))
+    assert len({(q["board"], q["hand"], q["size"]) for q in bank}) == len(bank)
+    ranked = sorted(bank, key=lambda q: q["rank"])
+    assert [q["score"] for q in ranked] == sorted((q["score"] for q in bank), reverse=True)
+    last, largest, seen = "", math.inf, set()
+    for q in bank:
+        b, h = q["board"], q["hand"]
+        assert b in data["solutions"] and data["boards"][b]["group"] == q["group"]
+        assert len(set([b[:2], b[2:4], b[4:], h[:2], h[2:]])) == 5
+        assert 0 <= q["size"] <= 4
+        assert 3 <= q["repeat"] < len(data["solutions"]) and q["source"] >= 8
+        assert q["example"] in data["solutions"] and q["example"] != b
+        assert 0 < q["count"] <= q["all"]
+        assert len(q["ev"]) == len(q["mix"]) == (3 if q["size"] else 5)
+        assert math.isclose(sum(q["mix"]), 1, abs_tol=3e-6)
+        assert math.isclose(sum(q["prior"]), 1, abs_tol=3e-6)
+        assert q["best"] in q["accept"] and q["mistake"] not in q["accept"]
+        assert q["ev"][q["best"]] == max(q["ev"])
+        assert q["ev"][q["best"]] - q["ev"][q["mistake"]] >= 0.079999
+        assert sum(q["mix"][i] for i in q["accept"]) >= 0.94999
+        assert q["mix"][q["mistake"]] <= 0.050001
+        assert q["branch"] >= 0.019999
+        detail = q["detail"]
+        if q["size"]:
+            assert 0 <= detail["initial"] <= 1
+        else:
+            assert detail["price"] == (q["mistake"] or q["best"])
+            assert len(detail["replies"]) == len(detail["conditional"]) == 3
+            assert math.isclose(sum(detail["replies"]), 1, abs_tol=2e-6)
+            assert all(0 <= v <= 1 for v in detail["replies"] + detail["conditional"])
+            equity = sum(p * v for p, v in zip(detail["replies"], detail["conditional"]))
+            assert math.isclose(equity, q["equity"], abs_tol=5e-6)
+        for i, value in enumerate(q["ev"]):
+            loss = max(q["ev"]) - value
+            if i in q["accept"]:
+                assert loss <= q["tol"] + 2e-6
+            else:
+                assert loss >= q["tol"] - 2e-6
+        assert q["opportunity"] > 0 and q["loss"] > 0
+        assert math.isclose(q["opportunity"] * q["loss"], q["score"], abs_tol=2e-5)
+        p = data["boards"][b]["p"]
+        assert 0 < q["mass"] <= q["reach"] <= q["branch"] <= 1
+        assert math.isclose(p * q["mass"] * 10000, q["opportunity"], abs_tol=6e-7)
+        assert math.isclose(p * q["cost"] * 10000, q["score"], abs_tol=6e-7)
+        assert math.isclose(q["cost"] / q["mass"], q["loss"], abs_tol=2e-9)
+        if last != b:
+            assert b not in seen and q["score"] <= largest
+            last, largest = b, q["score"]
+            seen.add(b)
+        else:
+            assert q["score"] <= largest
+
+
 if __name__ == "__main__":
     payload = json.loads((ROOT / "flop-data.js").read_text().removeprefix("const STUDY = "))
     validate_tree(payload, card_counts())
     validate_solutions(payload)
-    print("1,755 boards, 13 families, 49 groups,", len(payload["solutions"]), "verified solves")
+    validate_drills(payload)
+    print(len(payload["solutions"]), "verified solves,", len(payload["training"]), "ranked drills")

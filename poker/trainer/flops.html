@@ -200,6 +200,90 @@ footer p {margin-top:6px}
   .mini .card {height:21px;width:23px}
   nav a {font-size:14px}
 }
+.quiz-top,.quiz-foot,.summary-line,.action-line,.reveal-line,.quiz-head,.answers,.trial {
+  display:flex;align-items:center;gap:10px;
+}
+.quiz-top,.quiz-foot,.summary-line,.action-line,.reveal-line {justify-content:space-between}
+.quiz-top {margin:2px 0 9px;font-size:14px}
+.quiz-top a,.quiz-foot a,.quiz-foot button {min-height:40px;display:flex;align-items:center}
+.quiz-top small {margin-left:9px}
+.exercise {margin:14px 0 12px;background:linear-gradient(125deg,#194236,#18352c);
+  border-radius:17px;overflow:hidden;border:1px solid #ffffff21}
+.quiz-head {justify-content:space-between;padding:14px 17px}
+.hero-hand {background:#0002;padding:11px;border-radius:12px}
+.quiz-head .small {margin-bottom:7px;color:#d8e7df;font-size:13px}
+.quiz-head .cards {gap:5px}
+.quiz-head .card {height:57px;width:45px;font-size:22px}
+.pot {font-weight:550;white-space:nowrap;margin-left:6px}
+.actions {background:#17241f;padding:9px 16px;font-size:14px}
+.action-line {gap:10px;justify-content:flex-start;min-height:27px;line-height:1.5}
+.action-line .street {width:35px;flex:0 0 auto;color:var(--dim)}
+.action-line strong {color:var(--btn);font-weight:600}
+.answers {gap:8px;margin:10px 0 12px}
+.answers button {flex:1;min-width:0;background:var(--rail);border:1px solid #ffffff33;
+  border-radius:12px;padding:10px 1px 9px;font-weight:620;text-align:center}
+.answers button span {font-size:12px;font-weight:440;display:block;color:var(--dim)}
+.answers button:not([disabled]):hover {border-color:var(--gold);background:#f2cf8d0d}
+.answers .ok {border-color:var(--btn);color:var(--btn);background:#77e2bc13}
+.answers .no {border-color:var(--bb);color:var(--bb);background:#eba78c13}
+.answers [aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor}
+.answers [disabled] {cursor:default;opacity:1}
+.quiz-foot .primary {padding:11px 22px;color:#12261e}
+.quiz-foot .primary[disabled] {background:#343e39;color:var(--dim);cursor:default}
+.quiz-foot button:not(.primary),.quiz-foot a {color:var(--gold);font-size:14px}
+.quiz-foot .disabled {opacity:.45}
+.comment {padding:14px 15px;margin:11px 0;border-radius:13px;line-height:1.65;
+  border:1px solid var(--edge);background:var(--paper)}
+.comment p {font-size:14px;margin-top:6px}
+.trial {border-top:1px solid var(--edge);padding-top:10px;margin-top:10px;gap:10px}
+.trial .cards {flex-shrink:0}
+.trial p {font-size:13px;margin-top:0}
+.quiz-foot {margin-top:9px}
+.quiz-foot form {margin:0}
+.quiz-value .name {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.quiz-value .name>.index {color:var(--dim);width:27px}
+.quiz-value .row {min-height:52px}
+.quiz-value .current {background:#75dcb910}
+.quiz-value .cell {width:20%}
+.quiz-value .subline {display:inline-flex}
+#what-now {font-size:19px}
+.quiz-head .meta {line-height:1.4}
+@media(min-width:720px) {
+  .quiz-head {padding:17px 29px}
+  .hero-hand {padding:14px 18px}
+  .quiz-head .cards {gap:7px}
+  .quiz-head .card {width:58px;height:73px;font-size:28px}
+  .actions {padding:11px 26px}
+  .quiz-top,.action-line {font-size:15px}
+  .answers button {font-size:17px}
+  .answers button span {font-size:14px}
+  .comment p {font-size:15px}
+}
+@media(max-width:520px) {
+  header {height:49px}
+  nav {margin:12px 0 14px}
+  .quiz-top {margin-bottom:3px;font-size:13px}
+  .quiz-top small {margin-left:5px}
+  .quiz-head {padding:10px}
+  .hero-hand {padding:9px}
+  .quiz-head .card {height:52px;width:42px;font-size:21px}
+  .quiz-head .small {font-size:12px}
+  .answers {gap:6px}
+  .answers button {font-size:14px}
+  .actions {font-size:13px;padding:8px 12px}
+  .action-line {gap:5px}
+  .comment {padding:12px}
+}
+@media(max-width:374px) {
+  .quiz-head .card {height:45px;width:37px;font-size:18px}
+  .answers {gap:4px}
+  .answers button {font-size:13px}
+  .answers button span {font-size:11px}
+  .action-line {font-size:12px}
+  .comment p {font-size:13px}
+  .quiz-top small {font-size:11px}
+  .pot {margin-left:3px}
+}
 </style>
 </head>
 <body>
@@ -261,7 +345,8 @@ function canonical(code) {
 }
 function labelTable(rows) {
   const maximum = Math.max(...rows.map(x=>x.data.p))
-  const header = ['翻牌','出现率','BTN 权益','历史下注'].map((s,i)=>
+  const haveEstimates = rows.every(item=>item.data.sample)
+  const header = ['翻牌','出现率','BTN 权益',haveEstimates?'模型下注':'历史下注'].map((s,i)=>
     '<span class="'+(i?'cell':'name')+'">'+s+'</span>').join('')
   return '<div class="listing"><div class="row labels">'+header+'</div>'+
     rows.sort(byReach).map(({data:d,url})=>'<a href="#'+url+'" class="row">'+
@@ -269,7 +354,7 @@ function labelTable(rows) {
       (d.children?rowCount(d.children):'')+'</span></span>'+
       '<span class="cell reach">'+pct(d.p,2)+track(100*d.p/maximum)+'</span>'+
       '<span class="cell equity">'+pct(d.btn.eq)+'</span>'+
-      '<span class="cell">'+(historical(d,0)>=50?pct(historyBet(d)):'样本少')+'</span></a>'
+      '<span class="cell">'+(haveEstimates?pct(d.sample.bet):historical(d,0)>=50?pct(historyBet(d)):'样本少')+'</span></a>'
     ).join('')+'</div>'
 }
 function atlas() {
@@ -279,8 +364,10 @@ function atlas() {
     ' 个细类</span><span>覆盖 22,100 种发牌</span></div>'+
     labelTable(groups.map((data,i)=>({data,url:'g/'+i})))+
     hint('先分公共三条、公对或单色。其余按点数从大到小读，中张是第二张。T 代表 10。')+
-    guide('出现率按翻前范围和发牌概率计算。历史下注是 2009 年三个平台的公开样本中，'+
-      'BB 过牌后 BTN 实际下注的比例。两列使用不同数据。')+
+    (groups.every(g=>g.sample)?guide('出现率和权益覆盖全部牌面。模型下注是 BB 过牌后，'+
+      '用组内多张牌面独立求解、按发牌机会加权得到的估计。点进组内还可以看历史样本。'):
+      guide('出现率按翻前范围和发牌概率计算。历史下注是 2009 年三个平台的公开样本中，'+
+      'BB 过牌后 BTN 实际下注的比例。两列使用不同数据。'))+
     '<div class="links">'+pill('method','查看方法')+pill('solved','已求解的牌面')+'</div>'
 }
 function histogram(d) {
@@ -352,24 +439,29 @@ function population(d) {
     hint('历史机会数是 BTN 的决策次数。弃牌、加注以实际下注次数为分母。2009 年 NL50，'+
       '开池 2–4 BB，有效筹码 50–200 BB，3–9 人。样本少时只看计数。'))
 }
-function solver(b) {
-  const info = solutions[b]
+function strategyChart(info) {
   const bars = info.mix.map((v,i)=>'<div class="bar"><span>'+menu[i]+'</span>'+
     track(v/10)+'<b>'+(v>0?pct(v/1000):'&lt;0.1%')+'</b></div>').join('')
   const rows = info.response.map((v,i)=>{
-    const rare = info.mix[i+1]<20
+    const rare = (v.freq??info.mix[i+1]/1000)<.02
     return '<tr class="'+(rare?'faint':'')+'"><td>'+menu[i+1]+'</td>'+
       (rare?'<td colspan="5">下注不足 2% · 省略</td>':
         [v.fold,v.call,v.raise3,v.equity,v.denial].map(x=>'<td>'+pct(x)+'</td>').join(''))+
       '</tr>'
   }).join('')
+  const response='<table><thead><tr><th>下注</th><th>弃</th><th>跟</th><th>加注</th><th>弃牌权益</th>'+
+    '<th>剥夺</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    hint('弃牌权益以该尺度的下注范围为对手。剥夺 = 弃牌率 × 弃牌权益，按下注前底池计算。')
+  return {bars,response}
+}
+function solver(b) {
+  const info = solutions[b]
+  const {bars,response} = strategyChart(info)
   return '<section class="panel"><div class="line"><h2>BTN 怎么打</h2>'+
     '<span class="small">BB 已过牌</span></div><div class="bars">'+bars+'</div>'+
     hint('过牌与四档下注同时求解。显示整个范围的频率。')+'</section>'+
     '<section class="panel"><div class="line"><h2>BB 的反应与权益剥夺</h2></div>'+
-    '<table><thead><tr><th>下注</th><th>弃</th><th>跟</th><th>加注</th><th>弃牌权益</th>'+
-    '<th>剥夺</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-    hint('弃牌权益以该尺度的下注范围为对手。剥夺 = 弃牌率 × 弃牌权益，按下注前底池计算。')+
+    response+
     guide('面对所有实际下注，BB 平均弃掉 '+pct(info.fold)+'。被弃掉的牌仍有 '+
       pct(info.folded)+' 权益，合计放弃当前底池的 '+pct(info.loss)+'。')+
     hint('各尺度对应的底牌不同。剥夺没有计入下注风险、后街打法和抽水，不能直接当成 EV。')+
@@ -380,6 +472,17 @@ function exactLinks(keys,skip='') {
   const found = keys.filter(b=>b!==skip && solutions[b])
   return found.length?'<div class="panel"><h3>本组已求解 · '+found.length+
     ' 张</h3><div class="links">'+found.map(boardLink).join('')+'</div></div>':''
+}
+function samplePanel(v) {
+  const {bars,response}=strategyChart(v)
+  return '<section class="panel"><div class="line"><h2>本组估计 · 下注 '+pct(v.bet)+'</h2>'+
+    '<small>'+v.n+' 张独立求解</small></div><div class="bars">'+bars+'</div>'+
+    hint('按出现机会加权。同组中，不同牌面的下注率仍有差异。')+
+    '<div class="links">'+pill('b/'+v.minKey,cards(v.minKey,true)+'　'+pct(v.lo))+
+    pill('b/'+v.maxKey,cards(v.maxKey,true)+'　'+pct(v.hi))+'</div></section>'+
+    fold('本组的防守与权益剥夺',response+hint('先按翻牌概率和 BTN 选择这个尺度的频率加权，'+
+       '再算 BB 的反应。综合所有下注，BB 弃牌 '+pct(v.fold)+'，这些牌平均还有 '+
+       pct(v.folded)+' 权益。平均剥夺当前底池的 '+pct(v.denial)+'。'))
 }
 function groupPage(i,sub=false) {
   const d = (sub?leaves:groups)[i]
@@ -403,7 +506,8 @@ function groupPage(i,sub=false) {
     hint('细类出现率以全部翻牌为分母。双花表示恰好两张同花色，彩虹为三种花色。')
   const all = sub?fold('列出全部 '+subset.length+' 种等价牌面',
     '<div class="links">'+subset.map(boardLink).join('')+'</div>'):''
-  return banner+example+actions+rows+players(d)+population(d)+exactLinks(subset)+all
+  return banner+(d.sample?samplePanel(d.sample)+example:example+actions)+rows+
+    players(d)+population(d)+exactLinks(subset)+all
 }
 function boardPage(code) {
   if (!/^(?:[2-9TJQKA][shdc]){3}$/.test(code) || new Set(code.match(/../g)).size!==3)
@@ -420,7 +524,9 @@ function boardPage(code) {
   const answer = solutions[b]?solver(b):
     guide('这张牌已算出完整权益分布，尚未求解这张的下注策略。'+
           '可对照同类已求解牌面，具体频率不能直接照搬。')
-  return layout+name+answer+players(d)+exactLinks(children(d.group),b)+
+  const near = !solutions[b] && d.nearest?
+    '<div class="line"><span class="small">同类中权益分布最接近</span>'+boardLink(d.nearest)+'</div>':''
+  return layout+name+answer+near+players(d)+exactLinks(children(d.group),b)+
     '<div class="links">'+pill('l/'+d.group,'看同一细类')+
     pill('g/'+leaf.parent,'看主类')+pill('find/'+b[0]+b[2]+b[4],'换花色')+'</div>'
 }
@@ -474,6 +580,23 @@ function solved() {
   return title('过牌 / 33% / 50% / 66% / 满池')+'<h1>已求解牌面</h1>'+
     hint(solverKeys.length+' 张翻牌分别求解。点牌面看五个动作、BB 应对和弃牌权益。')+items
 }
+function validation() {
+  const reach = sum(solverKeys.map(b=>boards[b].p))
+  return '<section class="panel"><h2>这批题覆盖哪些翻牌？</h2>'+
+    '<p>权益分布与分组覆盖全部翻牌。练习取自已求解的 '+solverKeys.length+
+    ' 张牌面，含等价花色的合计发牌概率为 '+pct(reach,2)+'。只按各牌面自己的实际出现率计分。</p>'+
+    '<p>每题去掉目标细类，再看其他细类同位置、同牌型的动作，至少需要八张参照面。'+
+    'BTN 先比较过牌和所有下注，若下注更常见就取最常用的尺度。BB 对同一档下注取最常用动作。'+
+    '这个简化策略没有测量现实玩家的错误率。</p>'+
+    '<p>照搬这个动作至少损失 0.08 BB 并超过该面整体收敛差距五倍。'+
+    '该动作在本手使用不超过 5%，比较的下注尺度在整个范围至少使用 2%。'+
+    '同样的偏差要在其他至少三张已求解翻牌上出现。每面至多选一题 BTN 和一题 BB。</p>'+
+    '<p>按每一万次 BTN 对 BB 进入翻牌，乘本面出现率、到达决策节点的概率、'+
+    '符合条件的同类组合占比和平均 EV 损失。价值榜按单题排序，练习时相同牌面相邻，'+
+    '按本面最高分排序。不同题目可能重叠，不能相加推算赢率。</p>'+
+    '<p>判分接受与最佳 EV 相差不超过 0.05 BB 或五倍收敛差距的动作，取较大者。'+
+    '这些选项至少占这手牌 95% 的策略频率。</p></section>'
+}
 function methods() {
   return '<div class="breadcrumbs">'+back('atlas','翻牌分组')+'</div>'+
     '<h1>计算方法与样本</h1>'+
@@ -514,15 +637,250 @@ function methods() {
     '<p>共 70,939 次 BB 面对开池，其中 12,681 次到达 BB 过牌、轮到 BTN。'+
     '收紧到六人桌、开池 2.5 BB、有效 80–120 BB 后，分别只剩 123 和 17 次。'+
     '历史样本只用来描述当时的动作。无法从未展示的底牌反推诈唬比例或当前玩家池倾向。</p></section>'+
-    population(total)
+    validation()+population(total)
 }
+const progressKey = 'btn-bb-71-exact-v1'
+const saved = JSON.parse(localStorage.getItem(progressKey)||'{}')
+const state = {index:0,answers:{},...saved}
+const prices = [0,1.82,2.75,3.63,5.50]
+const actionNames = q => q.size?['弃牌','跟注','加注']:menu
+const amount = n => n.toFixed(2).replace(/0$/,'').replace(/\.0$/,'')
+function describeHand(q) {
+  const codes=(q.board+q.hand).match(/../g)
+  const vs=new Set(codes.map(c=>ranks.indexOf(c[0])+2))
+  if(vs.has(14)) vs.add(1)
+  const outs=new Set()
+  for(let r=1;r<=10;r++) {
+    const missing=[r,r+1,r+2,r+3,r+4].filter(n=>!vs.has(n))
+    if(missing.length===0) return q.family
+    if(missing.length===1) outs.add(missing[0]===1?14:missing[0])
+  }
+  if(['同花','葫芦','四条','同花顺','顺子'].includes(q.family)) return q.family
+  const labels=[]
+  if(outs.size) {
+    const targets=[...outs].map(v=>ranks[v-2]).join(' 或 ')
+    labels.push('转牌出 '+targets+' 可成顺')
+  }
+  for(const s of 'shdc') {
+    const n=codes.filter(c=>c[1]===s).length
+    if(n===4) labels.push('听'+suits[s]+'同花')
+    if(n===3 && q.hand.includes(s)) labels.push('有'+suits[s]+'后门花')
+  }
+  return /点数可成顺|听花加听顺|同花听牌/.test(q.family)?labels.join('，'):
+    [q.family,...labels].join('，')
+}
+const pay = x => (Math.abs(x)<.0005?0:x).toFixed(3)
+const storeProgress = () => localStorage.setItem(progressKey,JSON.stringify(state))
+const questionId = q => q.board+q.hand+'-'+q.size
+const response = q => state.answers[questionId(q)]
+const answered = q => response(q)!==undefined
+const passed = q => q.accept.includes(response(q))
+const again = () => training.findIndex(q=>answered(q)&&!passed(q))
+const nextOpen = () => training.findIndex(q=>!answered(q))
+const first = v => Math.min(training.length-1,Math.max(0,Math.floor(Number(v)||0)))
+function action(q,j) {
+  if (q.size && j===2) return '加到 '+amount(3*prices[q.size])+' BB'
+  return (q.size||j===0?'':'下注 ')+actionNames(q)[j]
+}
+function routeLine(where,code) {
+  return '<div class="action-line"><span class="street">'+where+'</span><span>'+code+'</span></div>'
+}
+function table(q) {
+  const amountIn = prices[q.size]
+  const seat = q.size?'BB':'BTN'
+  const open = q.size?'BTN 开到 2.5，SB 弃牌，<strong>你跟注</strong>':
+    '<strong>你开到 2.5</strong>，SB 弃牌，BB 跟注'
+  const flop = q.size?'<strong>你过牌</strong>，BTN 下 '+amount(amountIn)+
+    '（'+menu[q.size]+'）':'BB 过牌，<strong>轮到你</strong>'
+  return '<div class="exercise"><div class="quiz-head"><div><div class="small">翻牌'+
+    '<span class="pot">底池 '+amount(5.5+amountIn)+' BB</span></div>'+cards(q.board)+'</div>'+
+    '<div class="hero-hand"><div class="small">你 · '+seat+'</div>'+cards(q.hand)+'</div></div>'+
+    '<div class="actions">'+routeLine('翻前',open)+routeLine('翻牌',flop)+'</div></div>'
+}
+function choices(q) {
+  const show = answered(q)
+  const price = prices[q.size]
+  const cost = q.size?['不投入',amount(price)+' BB','到 '+amount(price*3)+' BB']:
+    ['看转牌',...prices.slice(1).map(n=>amount(n)+' BB')]
+  return '<div class="answers">'+actionNames(q).map((name,i)=>{
+    const selected = response(q)===i
+    const color = !show?'':q.accept.includes(i)?'ok':selected?'no':''
+    const label = q.size?name:name.replace('% 池','%')
+    return '<button type="button" class="'+color+'" data-pick="'+i+'" aria-label="'+action(q,i)+
+      '" aria-pressed="'+selected+'" '+(show?'disabled':'')+'>'+label+
+      '<span>'+(show?pay(q.ev[i]):cost[i])+'</span></button>'
+  }).join('')+'</div>'
+}
+function explanation(q) {
+  const chosen = response(q)
+  const lost = q.ev[q.best]-q.ev[chosen]
+  const penalty = q.ev[q.best]-q.ev[q.mistake]
+  const heading = chosen===q.best?'最优动作':passed(q)?'EV 接近，算答对':'这次少了 '+lost.toFixed(2)+' BB'
+  const lesson = q.size || q.accept.length===1?'':q.mistake===0?'重点是别过牌。':
+    q.error==='下注过大'?'缩小尺度。':q.error==='下注过小'?'加大尺度。':''
+  const result = lesson+action(q,q.best)+'比'+action(q,q.mistake)+'高 '+penalty.toFixed(2)+' BB。'
+  const d = q.detail
+  let note = ''
+  if (q.size) {
+    note = '面对下注前权益为 '+pct(d.initial)+'，对这档下注范围为 '+pct(q.equity)+'。'
+    const need = prices[q.size]/(5.5+2*prices[q.size])
+    if (q.best===0 && q.equity>=need) {
+      note+='虽超过免抽水、直接摊牌的回本线 '+pct(need)+'，计入后街和抽水，跟注 EV 仍为 '+
+        pay(q.ev[1])+' BB。'
+    } else if (q.best===2 && q.mistake!==1) {
+      note+='加注比跟注高 '+pay(q.ev[2]-q.ev[1])+' BB。'
+    } else if (q.best===1 && q.mistake!==0) {
+      note+='跟注 EV 为 '+pay(q.ev[1])+' BB。'
+    }
+  } else {
+    note = '手持这两张牌'+action(q,d.price)+'，BB 弃牌 '+pct(d.replies[0])+
+      '、加注 '+pct(d.replies[2])+'。本手原有 '+pct(q.equity)+' 权益，对跟注范围有 '+
+      pct(d.conditional[1])+'。'
+  }
+  const head = '<div class="reveal-line"><b class="'+(passed(q)?'positive':'negative')+'">'+
+    heading+'</b><small>最优 · '+action(q,q.best)+'</small></div>'
+  const other = q.accept.filter(i=>i!==q.best)
+  const rare = !q.size && other.some(i=>i>0 && solutions[q.board].response[i-1].freq<.02)
+  const ok = !other.length?'':hint(other.map(i=>action(q,i)).join('、')+
+    '也在判分容差内。'+(rare?'其中有的尺度全范围使用不到 2%，回应估计较不稳定。':''))
+  return '<section class="comment" aria-live="polite">'+head+
+    '<p><b>'+describeHand(q)+'</b>。'+result+note+'</p>'+ok+'</section>'
+}
+function evidence(q) {
+  const compare = q.contrast?
+    '<div class="trial">'+cards(q.contrast.hand,true)+'<p>同面换成这手，'+action(q,q.mistake)+
+    '的频率为 '+pct(q.contrast.rate)+'，与最佳 EV 差 '+pay(q.contrast.delta)+' BB。</p></div>':''
+  const data=leaves[q.group]
+  const usually=action(q,q.mistake)
+  const table = q.ev.map((e,j)=>'<tr><td>'+action(q,j)+'</td><td>'+pct(q.mix[j])+'</td>'+
+    '<td>'+pct(q.prior[j])+'</td><td>'+pay(e)+'</td></tr>').join('')
+  const odds = '<table><thead><tr><th>动作</th><th>本手</th><th>其他面同类</th><th>EV / BB</th>'+
+    '</tr></thead><tbody>'+table+'</tbody></table>'
+  const habit = '其他细类的 '+q.source+' 张牌面上，同一位置'+
+    (q.size?'面对同一档下注，':'，')+'同类牌常用'+usually+'。'
+  const detail = q.size ?
+    '权益按你拿到这手牌后，BTN 的全部开池范围和实际下注范围分别计算。':
+    '固定本手和双方策略，扣除撞牌后计算 BB 的回应。面对'+action(q,q.detail.price)+
+    '，BB 弃牌范围对本手仍有 '+pct(1-q.detail.conditional[0])+' 权益。'+
+    '整个 BTN 范围下注 '+pct(solutions[q.board].bet)+'，本手下注 '+pct(1-q.mix[0])+'。'
+  const text = '在本面，'+q.all+' 个同类组合里有 '+q.count+' 个符合这项错法的筛选条件。'+
+    '相同错法在另外 '+q.repeat+' 张已解面上也出现过，例如 '+boardLink(q.example)+'。'
+  const loss = '每一万次 BTN 对 BB 进入翻牌，按发牌概率估计，本面这类组合会遇到 '+
+    q.opportunity.toFixed(4)+' 次。若每次都选'+usually+'，平均少 '+q.loss.toFixed(3)+
+    ' BB。相乘为 '+q.score.toFixed(4)+' BB，单题排第 '+q.rank+'。'
+  return compare+fold('为什么容易选错','<p>'+habit+'本手使用该动作的频率为 '+pct(q.mix[q.mistake])+
+    '。</p>'+odds+hint(detail)+hint(text)+hint('绿色选项与最高 EV 的差不超过 '+pay(q.tol)+' BB。'+
+    '该容差用于练习判分，不能保证每手的求解误差均在此内。'))+
+    fold('价值排名 · 第 '+q.rank+' 名','<p>'+loss+'</p>'+
+    hint('只计本面及等价花色，未用一张牌外推整组。该分数是假设每次都照搬的代价，'+
+    '没有测量你或其他玩家的真实犯错率。'))+
+    '<div class="links">'+pill('b/'+q.board,'看本面策略')+pill('l/'+q.group,data.label)+'</div>'
+}
+function practice(which) {
+  if (!training.length) return atlas()
+  const j=first(which===undefined?state.index:which)
+  state.index=j
+  storeProgress()
+  const q=training[j]
+  const was=answered(q)
+  const repeated=training[j-1]?.board===q.board
+  const count=training.filter(answered).length
+  const correct=training.filter(passed).length
+  const top = '<div class="quiz-top"><span>第 '+(j+1)+' / '+training.length+
+    ' 题<small>已答 '+count+' · 正确 '+correct+'</small></span>'+tag('value','价值榜 ›')+'</div>'
+  const where = repeated?'同一翻牌 · 换手':'BTN 对 BB'
+  const title = was?'动作 EV · BB':'你怎么打？'
+  const next = training[j+1]
+  const go = next?(next.board===q.board?'同面换手':'下一题'):'看回顾'
+  const controls = '<div class="quiz-foot">'+
+    (j?back('train/'+(j-1),'上一题'):'<span class="small">按同面最高价值排序</span>')+
+    (was?'<button data-do="retry">重答</button>':'')+
+    '<button class="primary" data-do="forward" '+(was?'':'disabled')+'>'+go+' ›</button></div>'
+  return top+track(100*count/training.length)+
+    '<div class="legend"><span>'+where+'</span><span>100 BB · 抽水 5% 封顶 4 BB</span></div>'+
+    table(q)+'<div class="line"><h2 id="what-now">'+title+'</h2>'+
+    (was?'<small>绿框可接受</small>':'<small>先选动作再看答案</small>')+'</div>'+
+    choices(q)+(was?explanation(q):'')+controls+(was?evidence(q):'')
+}
+function ranking() {
+  return '<div class="breadcrumbs">'+back('train','继续练习')+tag('recap','查看进度')+'</div>'+
+    '<h1>单题价值榜</h1>'+hint('按每万次 BTN 对 BB 翻牌的估计损失排序。仅计这张牌及等价花色。练习时同面相邻。')+
+    '<div class="listing quiz-value"><div class="row labels"><span class="name">题目</span>'+
+    '<span class="cell">位置</span><span class="cell">价值 / BB</span></div>'+
+    training.map((q,i)=>({q,i})).sort((a,b)=>a.q.rank-b.q.rank).map(({q,i})=>
+      '<a class="row '+(i===state.index?'current':'')+'" href="#train/'+i+'">'+
+      '<span class="name"><span class="index">'+q.rank+'</span>'+cards(q.board,true)+
+      '<span class="subline">'+(answered(q)?passed(q)?'已对':'待复习':'')+'</span></span>'+
+      '<span class="cell">'+(q.size?'BB':'BTN')+'</span><span class="cell reach">'+
+      q.score.toFixed(4)+'</span></a>').join('')+'</div>'
+}
+function recap() {
+  const count=training.filter(answered).length
+  const correct=training.filter(passed).length
+  return title('BTN 对 BB')+'<h1>本轮回顾</h1><section class="panel"><div class="line">'+
+    '<strong>'+correct+' / '+count+' 答对</strong><span>未答 '+(training.length-count)+
+    '</span></div><div class="links">'+
+    (again()>=0?'<button class="primary" data-do="review">重练错题</button>':'')+
+    (nextOpen()>=0?pill('train/'+nextOpen(),'继续未答'):'')+pill('value','回到价值榜')+
+    '</div></section>'+fold('重新开始本轮',
+      '<button class="pill" data-do="restart">清空本轮记录，重新开始</button>')
+}
+function take(index) {
+  const q=training[state.index]
+  if (!q||answered(q)||index<0||index>=q.mix.length) return
+  state.answers[questionId(q)]=index
+  view.innerHTML=practice(state.index)
+  const footer=view.querySelector('.quiz-foot')
+  const y=view.querySelector('.exercise').getBoundingClientRect().top
+  const diff=footer.getBoundingClientRect().bottom-innerHeight
+  if(diff>0) window.scrollBy(0,Math.max(0,Math.min(y-3,diff+6)))
+}
+function jump(next) {
+  const url='#train/'+next
+  if(location.hash===url) render()
+  else location.hash=url
+}
+view.addEventListener('click',e=>{
+  const picked=e.target.closest('[data-pick]')
+  if(picked) return take(Number(picked.dataset.pick))
+  const command=e.target.closest('[data-do]')?.dataset.do
+  if (!command) return
+  if(command==='forward') {
+    if(state.index<training.length-1) jump(state.index+1)
+    else location.hash='recap'
+  }
+  if(command==='retry'||command==='review') {
+    const i=command==='review'?again():state.index
+    if(i<0) return
+    delete state.answers[questionId(training[i])]
+    storeProgress()
+    jump(i)
+  }
+  if(command==='restart') {
+    state.index=0
+    state.answers={}
+    storeProgress()
+    jump(0)
+  }
+})
+window.addEventListener('keydown',e=>{
+  if(!location.hash.startsWith('#train')||e.altKey||e.ctrlKey||e.metaKey||e.repeat) return
+  if(e.key>='1'&&e.key<='5') take(Number(e.key)-1)
+  if(e.key==='ArrowRight') view.querySelector('[data-do="forward"]')?.click()
+  if(e.key==='ArrowLeft'&&state.index>0) jump(state.index-1)
+})
+
 function render() {
   const [route,key] = location.hash.slice(1).split('/')
-  const tab = ['b','find','solved'].includes(route)?'find':'atlas'
-  const tabs = [['atlas','看分组'],['find','查翻牌']]
+  const tab = ['b','find','solved'].includes(route)?'find':
+    ['train','value','recap'].includes(route)?'train':'atlas'
+  const tabs = [['train','按价值练'],['atlas','看分组'],['find','查翻牌']]
   document.querySelector('nav').innerHTML = tabs.map(([id,text])=>
     '<a href="#'+id+'"'+(tab===id?' aria-current="page"':'')+'>'+text+'</a>').join('')
-  if (route==='g') view.innerHTML = groupPage(Number(key))
+  if (route==='train') view.innerHTML = practice(key)
+  else if (route==='value') view.innerHTML = ranking()
+  else if (route==='recap') view.innerHTML = recap()
+  else if (route==='g') view.innerHTML = groupPage(Number(key))
   else if (route==='l') view.innerHTML = groupPage(Number(key),true)
   else if (route==='b') view.innerHTML = boardPage(key||'')
   else if (route==='find') view.innerHTML = finder(key)
