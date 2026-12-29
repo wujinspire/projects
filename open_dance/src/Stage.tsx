@@ -17,6 +17,8 @@ import { clock } from './catalog'
 import { coach, coachWidth, pictogram } from './coach'
 import { clamp, danceAt, target as poseFor } from './dance'
 import type { Cue, Pose, Track } from './dance'
+import { t } from './i18n'
+import { Logo } from './Logo'
 import { MusicClock } from './musicClock'
 import { guidance, labels, parts, scoringNames, visible, visibleTorso, weights } from './score'
 import type { Frame, Judge } from './score'
@@ -174,7 +176,7 @@ function Dancer({
     }
   }, [audio, judge, track, model])
   return (
-    <div className="dancer" role="img" aria-label="领舞">
+    <div className="dancer" role="img" aria-label={t('Dance coach', '领舞')}>
       <canvas ref={ref} />
     </div>
   )
@@ -196,7 +198,7 @@ export function Parts({ values, pose }: { values?: number[]; pose?: Pose | null 
             </i>
             <strong>
               {missing
-                ? '未识别'
+                ? t('Unseen', '未识别')
                 : v === undefined
                   ? weights[i] + '%'
                   : Math.round(v * weights[i]) + '/' + weights[i]}
@@ -217,7 +219,7 @@ export function SpeedPicker({ audio }: { audio: HTMLAudioElement }) {
     return () => audio.removeEventListener('ratechange', update)
   }, [audio])
   return (
-    <div role="group" aria-label="练习速度">
+    <div role="group" aria-label={t('Speed', '练习速度')}>
       {[0.5, 0.75, 1].map((rate) => (
         <button
           key={rate}
@@ -250,26 +252,32 @@ function PlayerScore({
     return () => clearTimeout(timer)
   }, [seen])
   return (
-    <section className={'player-score p' + number} aria-label={'P' + number + ' 计分'}>
+    <section className={'player-score p' + number} aria-label={'P' + number + t(' score', ' 计分')}>
       <div className="player-line">
         <b>
           P{number} <small>{side}</small>
         </b>
         <strong>
           <Zap fill="currentColor" />
-          {judge.combo} 连击
+          {judge.combo} {t('combo', '连击')}
         </strong>
       </div>
       <div className="total">{String(judge.score).padStart(5, '0')}</div>
       <div className="player-hit">
         <b className={away ? 'out-of-frame' : hit?.grade} key={hit?.index}>
-          {away ? '未入镜' : (hit?.grade ?? 'READY')}
+          {away ? t('Offscreen', '未入镜') : (hit?.grade ?? 'READY')}
         </b>
-        <span>{hit ? hit.score + '/100' : '每拍 100'}</span>
+        <span>{hit ? hit.score + '/100' : t('100 / beat', '每拍 100')}</span>
       </div>
       <div className="player-tip">
         <IconPose cue={cue} values={hit?.parts} />
-        <span>{away ? '请回到画面' : hit ? hit.hint || '上一拍 · ' + cue.name : '跟着领舞跳'}</span>
+        <span>
+          {away
+            ? t('Step back into view', '请回到画面')
+            : hit
+              ? hit.hint || t('Last · ', '上一拍 · ') + cue.name
+              : t('Follow the coach', '跟着领舞跳')}
+        </span>
       </div>
     </section>
   )
@@ -303,11 +311,11 @@ export function Stage({
   const cameraOnly = practice && !drill?.checking
   const mirrorLabel = cameraOnly
     ? mirror?.visible
-      ? '关闭练习摄像头'
-      : '开启练习摄像头'
+      ? t('Turn off practice camera', '关闭练习摄像头')
+      : t('Turn on practice camera', '开启练习摄像头')
     : mirror?.visible
-      ? '隐藏小窗'
-      : '显示小窗'
+      ? t('Hide preview', '隐藏小窗')
+      : t('Show preview', '显示小窗')
   const period = 60 / track.bpm
   const cues = drill
     ? judge.cues.filter((cue) => cue.time >= drill.start - 0.001 && cue.time < drill.end - 0.001)
@@ -320,7 +328,7 @@ export function Stage({
   const progress = drill ? (time - drill.start) / (drill.end - drill.start) : time / track.duration
   const beats = (judge.cues[0].time - time) / period
   const loading = !drill && (buffering || !audio.readyState)
-  const message = time > 0 ? '音乐缓冲中…' : '正在加载音乐…'
+  const message = time > 0 ? t('Buffering…', '音乐缓冲中…') : t('Loading music…', '正在加载音乐…')
   const hit = judge.hits.at(-1)
   const focus = hit && time - judge.cues[hit.index].time < 1.4
   const remaining = target ? clamp((target.time + wrap - time) / (period * target.span)) : 0
@@ -330,6 +338,7 @@ export function Stage({
     <>
       <Dancer {...{ track, judge, audio, model }} />
       <div className="hud">
+        <Logo />
         <div className="song-title">
           <b role={loading ? 'status' : undefined}>
             {loading ? message : drill ? drill.cue.name : track.title}
@@ -337,22 +346,24 @@ export function Stage({
           <small>
             {drill
               ? drill.checking
-                ? '重点动作 · 不记纪录'
-                : '8 拍循环 · 不计分'
+                ? t('Focus · Unsaved', '重点动作 · 不记纪录')
+                : t('8-beat loop · No score', '8 拍循环 · 不计分')
               : demo
                 ? partner
-                  ? '双人模拟 · 不记纪录'
-                  : '模拟跟跳 · 不记纪录'
+                  ? t('Duo demo · Unsaved', '双人模拟 · 不记纪录')
+                  : t('Demo · Unsaved', '模拟跟跳 · 不记纪录')
                 : practice
-                  ? '自由练习 · 不计分'
-                  : (partner ? '双人' : '镜像跟跳') + ' · ' + scoringNames[judge.scoring]}
+                  ? t('Practice · No score', '自由练习 · 不计分')
+                  : (partner ? t('Duo', '双人') : t('Mirror', '镜像跟跳')) +
+                    ' · ' +
+                    scoringNames[judge.scoring]}
           </small>
         </div>
         <div className="progress">
           {seek ? (
             <input
               type="range"
-              aria-label="练习进度"
+              aria-label={t('Practice progress', '练习进度')}
               aria-valuetext={clock(time)}
               min={0}
               max={track.duration}
@@ -381,7 +392,7 @@ export function Stage({
             onClick={mirror.toggle}
           >
             {cameraOnly ? <Camera /> : <PictureInPicture2 />}
-            <span>{cameraOnly ? '镜像' : '小窗'}</span>
+            <span>{cameraOnly ? t('Camera', '镜像') : t('Preview', '小窗')}</span>
           </button>
         )}
         <button
@@ -390,14 +401,14 @@ export function Stage({
             audio.muted = !muted
             setMuted(!muted)
           }}
-          aria-label={muted ? '取消静音' : '静音'}
+          aria-label={muted ? t('Unmute', '取消静音') : t('Mute', '静音')}
         >
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
         {document.fullscreenEnabled && (
           <button
             className="circle expand"
-            aria-label="全屏"
+            aria-label={t('Full screen', '全屏')}
             onClick={() =>
               document.fullscreenElement
                 ? document.exitFullscreen()
@@ -407,26 +418,39 @@ export function Stage({
             <Maximize />
           </button>
         )}
-        <button className="circle" aria-label={drill?.paused ? '继续' : '暂停'} onClick={pause}>
+        <button
+          className="circle"
+          aria-label={drill?.paused ? t('Resume', '继续') : t('Pause', '暂停')}
+          onClick={pause}
+        >
           {drill?.paused ? <Play fill="currentColor" /> : <Pause fill="currentColor" />}
         </button>
       </div>
       {seek && (
         <aside className="drill-controls">
-          <strong>练习速度</strong>
+          <strong>{t('Speed', '练习速度')}</strong>
           <SpeedPicker audio={audio} />
           <button
             className="secondary"
             onClick={() => seek(Math.max(0, audio.currentTime - period * 8))}
           >
-            <Rewind /> 回退八拍
+            <Rewind /> {t('Back 8 beats', '回退八拍')}
           </button>
         </aside>
       )}
       {partner && (
-        <aside className="pair-board" aria-label="双人计分">
-          <PlayerScore {...{ judge, frame, demo }} number={1} side={crossed ? '右' : '左'} />
-          <PlayerScore {...partner} demo={demo} number={2} side={crossed ? '左' : '右'} />
+        <aside className="pair-board" aria-label={t('Duo scores', '双人计分')}>
+          <PlayerScore
+            {...{ judge, frame, demo }}
+            number={1}
+            side={crossed ? t('Right', '右') : t('Left', '左')}
+          />
+          <PlayerScore
+            {...partner}
+            demo={demo}
+            number={2}
+            side={crossed ? t('Left', '左') : t('Right', '右')}
+          />
         </aside>
       )}
       {!practice && !partner && (
@@ -434,11 +458,11 @@ export function Stage({
           <div className="total">{String(judge.score).padStart(5, '0')}</div>
           <strong>
             <Zap fill="currentColor" size={19} />
-            {judge.combo} 连击
+            {judge.combo} {t('combo', '连击')}
           </strong>
           <div className="breakdown">
             <span>
-              {hit ? judge.cues[hit.index].name : '各部位分值'}
+              {hit ? judge.cues[hit.index].name : t('Weights', '各部位分值')}
               {hit && <b>{hit.score}/100</b>}
             </span>
             <Parts values={hit?.parts} pose={hit?.pose} />
@@ -455,8 +479,8 @@ export function Stage({
         {target && (
           <div className={target === drill?.cue ? 'target featured' : 'target'}>
             <label>
-              {target === drill?.cue && '重点 · '}
-              {remaining < 0.1 ? '现在！' : '准备'}
+              {target === drill?.cue && t('Focus · ', '重点 · ')}
+              {remaining < 0.1 ? t('Now!', '现在！') : t('Ready', '准备')}
             </label>
             <div
               className="ring"
@@ -482,7 +506,7 @@ export function Stage({
       </div>
       {!drill && !loading && beats > 0 && (
         <div className="count" key={Math.ceil(beats)}>
-          {beats > 4 ? '跟我做 · 镜像方向' : Math.ceil(beats)}
+          {beats > 4 ? t('Mirror the coach', '跟我做 · 镜像方向') : Math.ceil(beats)}
         </div>
       )}
       {!loading && beats <= 0 && !practice && !demo && !partner && hint && (

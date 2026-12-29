@@ -79,7 +79,7 @@ async function expectPairPortraits(page: Page) {
 test('Two-player demo previews uneven timing, separate scores and reviews without camera access', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/cn')
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       document.body.dataset.requested = 'yes'
@@ -113,7 +113,7 @@ test('Two-player demo previews uneven timing, separate scores and reviews withou
 test('Portrait camera recognizes tilted dancers and respects a manual player choice', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/cn')
   await pairCamera(page, true)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
@@ -136,7 +136,7 @@ test('Portrait camera recognizes tilted dancers and respects a manual player cho
 test('Two faces alone give two portraits and no dance points in explicit duo mode', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/cn')
   await pairCamera(page)
   await page.evaluate(() => (document.body.dataset.faces = 'yes'))
   await button(page, '开始跳舞').click()
@@ -167,7 +167,7 @@ test('Two faces alone give two portraits and no dance points in explicit duo mod
 test('Both opening portraits survive leaving immediately after automatic duo confirmation', async ({
   page,
 }) => {
-  await page.goto('/?song=52')
+  await page.goto('/cn?song=52')
   await pairCamera(page)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
@@ -185,7 +185,7 @@ test('Both opening portraits survive leaving immediately after automatic duo con
 test('Automatic mode drops a departed second player and records only one score', async ({
   page,
 }) => {
-  await page.goto('/')
+  await page.goto('/cn')
   await pairCamera(page)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
@@ -232,7 +232,7 @@ test('Manual duo keeps points, misses and reviews separate even after one dancer
   page,
 }) => {
   test.setTimeout(90_000)
-  await page.goto('/')
+  await page.goto('/cn')
   await pairCamera(page)
   await button(page, '开始跳舞').click()
   await expect(button(page, '自动')).toHaveAttribute('aria-pressed', 'true')
@@ -307,7 +307,7 @@ test('A missing P2 portrait is explained on both screens without copying P1', as
   page,
   browser,
 }) => {
-  await page.goto('/?song=52')
+  await page.goto('/cn?song=52')
   const phone = await pairPhone(page, browser)
   await phone.evaluate(() => (document.body.dataset.missing = '2'))
   await button(phone, '开启摄像头').click()
@@ -335,7 +335,7 @@ test('Paired phone scores two dancers, then auto-detects a solo dancer on the ne
   browser,
 }) => {
   test.setTimeout(120_000)
-  await page.goto('/')
+  await page.goto('/cn')
   await page.getByLabel('自动连播').uncheck()
   const phone = await pairPhone(page, browser)
   await button(phone, '开启摄像头').click()
@@ -406,7 +406,7 @@ if (process.env.E2E_MOTION === '1' && !process.env.E2E_URL) {
     page,
   }) => {
     test.setTimeout(150_000)
-    await page.goto('/')
+    await page.goto('/cn')
     await page.evaluate(async (track) => {
       const path = '/tests/performer.ts'
       const { duet } = await import(path)

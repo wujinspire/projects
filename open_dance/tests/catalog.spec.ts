@@ -4,7 +4,7 @@ import songs from '../src/tracks.json' with { type: 'json' }
 
 test('Every song has a decodable cover and playable preview', async ({ page }) => {
   test.setTimeout(30_000 + songs.length * 15_000)
-  await page.goto('/')
+  await page.goto('/cn')
   const sources = new Set<string>()
   const player = page.locator('audio')
   const next = page.getByRole('button', { name: '下一页' }).first()

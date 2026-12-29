@@ -1,6 +1,7 @@
 {
   "framework": "vite",
   "regions": ["sfo1"],
+  "rewrites": [{ "source": "/cn", "destination": "/cn.html" }],
   "headers": [
     {
       "source": "/(.*)",

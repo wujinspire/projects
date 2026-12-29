@@ -197,7 +197,7 @@ test('Scoring distinguishes a full turn or jump from holding the finishing pose'
     for (const judge of [exact, held, forgiving]) judge.advance(Infinity)
     assert.equal(exact.score, 10000, step)
     assert.ok(held.score < forgiving.score && forgiving.score < 9000, step)
-    assert.match(held.hits[0].hint, /转一圈|轻跳/)
+    assert.match(held.hits[0].hint, /spin once|hop/i)
   }
 })
 

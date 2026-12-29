@@ -8,6 +8,7 @@ import {
   CircleHelp,
   Clock3,
   Heart,
+  Languages,
   MonitorSmartphone,
   Pause,
   Play,
@@ -24,17 +25,19 @@ import { flushSync } from 'react-dom'
 import { artwork, best, clock, levels, music, personalBest, playMusic, songs } from './catalog'
 import type { Track } from './dance'
 import { Diagnostics } from './Diagnostics'
+import { chinese, home, t } from './i18n'
+import { Logo } from './Logo'
+import { scoringNames } from './score'
 import { Session } from './Session'
 
 const pageSize = 10
 
-export function Logo() {
-  return (
-    <div className="logo">
-      <img src="/beat.svg" alt="" />
-      Open <b>Dance</b>
-    </div>
-  )
+function libraryUrl(path: string, song: Track) {
+  const url = new URL(location.href)
+  url.pathname = path
+  if (song.id === 1) url.searchParams.delete('song')
+  else url.searchParams.set('song', String(song.id))
+  return url
 }
 
 function Difficulty({ level }: { level: number }) {
@@ -54,7 +57,7 @@ function TileBest({ song }: { song: Track }) {
   const score = personalBest(song)
   if (!score) return null
   return (
-    <span className="tile-best" title="个人最佳">
+    <span className="tile-best" title={t('Personal best', '个人最佳')}>
       <Trophy /> {score}
     </span>
   )
@@ -128,10 +131,7 @@ export function Library() {
   }
 
   useEffect(() => {
-    const url = new URL(location.href)
-    if (song.id === 1) url.searchParams.delete('song')
-    else url.searchParams.set('song', String(song.id))
-    history.replaceState(history.state, '', url)
+    history.replaceState(history.state, '', libraryUrl(home, song))
   }, [song])
   useEffect(() => {
     if (mode === null) window.scrollTo(0, scroll.current)
@@ -165,7 +165,7 @@ export function Library() {
               setPage(null)
             }}
           >
-            舞曲库
+            {t('Library', '舞曲库')}
           </button>
           <button
             className={saved ? 'chosen' : ''}
@@ -174,20 +174,29 @@ export function Library() {
               setPage(null)
             }}
           >
-            我的收藏
+            {t('Favorites', '我的收藏')}
           </button>
+          <a
+            className="language"
+            href={libraryUrl(chinese ? '/' : '/cn', song).href}
+            hrefLang={chinese ? 'en' : 'zh-CN'}
+            lang={chinese ? 'en' : 'zh-CN'}
+          >
+            <Languages />
+            {chinese ? 'English' : '中文'}
+          </a>
         </nav>
         <div className="right">
           <button
             className="circle"
-            aria-label="玩法说明"
+            aria-label={t('How to play', '玩法说明')}
             onClick={() => modal.current?.showModal()}
           >
             <CircleHelp />
           </button>
           <button className="secondary" onClick={() => start('phone')}>
             <MonitorSmartphone />
-            手机配对
+            {t('Pair phone', '手机配对')}
           </button>
         </div>
       </header>
@@ -221,7 +230,7 @@ export function Library() {
           <div className="actions">
             <button className="primary" onClick={() => start('phone')}>
               <Play fill="currentColor" />
-              开始跳舞
+              {t('Dance', '开始跳舞')}
             </button>
             <button
               className="secondary"
@@ -232,18 +241,26 @@ export function Library() {
                   setError('')
                   player.volume = song.volume
                   playMusic(player, !player.paused).catch((e) => {
-                    if (e.name !== 'AbortError') setError('试听加载失败，请检查网络后重试')
+                    if (e.name !== 'AbortError')
+                      setError(
+                        t(
+                          'Preview failed. Check your connection and try again.',
+                          '试听加载失败，请检查网络后重试',
+                        ),
+                      )
                   })
                 }
               }}
             >
               {listening ? <Pause /> : <AudioLines />}
-              {listening ? '暂停' : '试听'}
+              {listening ? t('Pause', '暂停') : t('Preview', '试听')}
             </button>
             <button
               className={'circle love' + (favorite ? ' saved' : '')}
               onClick={toggle}
-              aria-label={favorite ? '取消收藏' : '收藏'}
+              aria-label={
+                favorite ? t('Remove from favorites', '取消收藏') : t('Add to favorites', '收藏')
+              }
             >
               <Heart fill={favorite ? 'currentColor' : 'none'} />
             </button>
@@ -261,13 +278,14 @@ export function Library() {
         {record > 0 && (
           <div className="record">
             <Zap fill="currentColor" />
-            个人最佳 {record} · {record === best(song, 'strict') ? '严格' : '宽松'}
+            {t('Personal best', '个人最佳')} {record} ·{' '}
+            {record === best(song, 'strict') ? scoringNames.strict : scoringNames.relaxed}
           </div>
         )}
       </section>
       <section className="shelf">
         <div className="collections">
-          <div role="group" aria-label="曲库分类">
+          <div role="group" aria-label={t('Collections', '曲库分类')}>
             {['all', 'pop', 'kpop'].map((key, i) => (
               <button
                 key={key}
@@ -277,7 +295,7 @@ export function Library() {
                   setPage(null)
                 }}
               >
-                {['全部', '常规', 'K-pop'][i]}
+                {[t('All', '全部'), t('Regular', '常规'), 'K-pop'][i]}
               </button>
             ))}
           </div>
@@ -287,26 +305,26 @@ export function Library() {
               checked={autoplay}
               onChange={(e) => setAutoplay(e.target.checked)}
             />
-            自动连播
+            {t('Autoplay', '自动连播')}
           </label>
         </div>
         <div className="bar">
           <h2>
             {saved
-              ? '我的收藏'
+              ? t('Favorites', '我的收藏')
               : collection === 'kpop'
-                ? 'K-pop 舞曲'
+                ? t('K-pop songs', 'K-pop 舞曲')
                 : collection === 'pop'
-                  ? '常规舞曲'
-                  : '全部舞曲'}{' '}
+                  ? t('Regular songs', '常规舞曲')
+                  : t('All songs', '全部舞曲')}{' '}
             <small>{visible.length}</small>
           </h2>
           <label className="search">
             <Search />
             <input
               type="search"
-              aria-label="搜索舞曲"
-              placeholder="搜索歌名、曲风"
+              aria-label={t('Search songs', '搜索舞曲')}
+              placeholder={t('Song or genre', '搜索歌名、曲风')}
               value={query}
               onChange={(e) => {
                 search(e.target.value)
@@ -316,7 +334,7 @@ export function Library() {
           </label>
           <label className="filter">
             <select
-              aria-label="难度"
+              aria-label={t('Difficulty', '难度')}
               value={level}
               onChange={(e) => {
                 setLevel(+e.target.value)
@@ -334,7 +352,7 @@ export function Library() {
           {visible.length > 1 && (
             <button
               className="circle"
-              aria-label="随机选曲"
+              aria-label={t('Shuffle', '随机选曲')}
               onClick={() => {
                 const pool = visible.filter((s) => s.id !== song.id)
                 pick(pool[Math.floor(Math.random() * pool.length)])
@@ -348,7 +366,9 @@ export function Library() {
         {visible.length === 0 && (
           <div className="nothing">
             <Bookmark />
-            {saved && !favorites.length ? '点亮歌曲旁的爱心，就会收藏在这里。' : '没有找到舞曲'}
+            {saved && !favorites.length
+              ? t('Tap the heart on a song to save it here.', '点亮歌曲旁的爱心，就会收藏在这里。')
+              : t('No songs found', '没有找到舞曲')}
             <button
               className="text"
               onClick={() => {
@@ -359,7 +379,7 @@ export function Library() {
                 setPage(null)
               }}
             >
-              查看全部
+              {t('Show all', '查看全部')}
             </button>
           </div>
         )}
@@ -399,46 +419,77 @@ export function Library() {
         )}
       </section>
       <dialog ref={modal}>
-        <button className="circle close" onClick={() => modal.current?.close()} aria-label="关闭">
+        <button
+          className="circle close"
+          onClick={() => modal.current?.close()}
+          aria-label={t('Close', '关闭')}
+        >
           <X />
         </button>
         <div className="kicker">
-          <Zap /> HOW TO PLAY
+          <Zap /> {t('How to play', '玩法指南')}
         </div>
-        <h2>像照镜子一样跟着跳</h2>
-        <p>领舞往屏幕左边伸手，你也伸左手。看下一个动作的图标，外圈收拢时摆到位。</p>
+        <h2>{t('Mirror the coach', '像照镜子一样跟着跳')}</h2>
         <p>
-          左右手臂各占 30%，左右腿各占 15%，躯干占
-          10%。默认宽松，方向大致正确、跟上节拍就能得分。转圈和跳跃也看过程，出框的部位不计分。
-          严格模式更看重角度和时间，拍清手脚时还会看掌心和脚尖的朝向。
+          {t(
+            'When the coach reaches to the left of the screen, reach to your left. Watch the next move and hit the pose as the ring closes.',
+            '领舞往屏幕左边伸手，你也伸左手。看下一个动作的图标，外圈收拢时摆到位。',
+          )}
         </p>
         <p>
-          默认自动判断开场人数。一人跳可选「单人」，两人跳可选「双人」锁定人数。
-          双人共用一个镜头，镜像左侧是 P1，右侧是 P2。分开站，尽量避免交叉遮挡。
-          各自计分和复盘，双人成绩不写入单人纪录。
+          {t(
+            'Each arm counts for 30%, each leg 15% and your torso 10%. In Relaxed mode, aim in the right direction and stay on beat. Spins and jumps count throughout the move. Keep your whole body in view to earn every point.',
+            '左右手臂各占 30%，左右腿各占 15%，躯干占 10%。默认宽松，方向大致正确、跟上节拍就能得分。转圈和跳跃也看过程，出框的部位不计分。',
+          )}{' '}
+          {t(
+            'Strict mode also checks precise angles and timing, plus palm and toe direction when visible.',
+            '严格模式更看重角度和时间，拍清手脚时还会看掌心和脚尖的朝向。',
+          )}
         </p>
         <p>
-          在大屏点「开始跳舞」，用同一 Wi-Fi 下的手机扫码，或直接选本机摄像头。
-          请留好活动空间，确保双手和双脚都入镜。
+          {t(
+            'Auto detects one or two dancers at the start. Choose Solo or Duo to lock the count. For Duo, share one camera. P1 stands on the left of the preview and P2 on the right. Stay apart. Each dancer gets a separate score and review. Duo scores are separate from solo records.',
+            '默认自动判断开场人数。一人跳可选「单人」，两人跳可选「双人」锁定人数。双人共用一个镜头，镜像左侧是 P1，右侧是 P2。分开站，尽量避免交叉遮挡。各自计分和复盘，双人成绩不写入单人纪录。',
+          )}
         </p>
         <p>
-          默认按当前曲单连播。手机配对后入镜 6 秒开跳，结算 10 秒后自动播放下一首。
-          准备和休息时，胸前交叉双腕暂停连播，举高双手 1 秒开始。
-          切歌时放下一只手，另一只手在肩上方左右来回摆。跳舞时这些手势不会打断歌曲。
+          {t(
+            'Select Dance on the big screen and scan the code with a phone on the same Wi-Fi, or use this device’s camera. Leave room to move and keep your hands and feet in view.',
+            '在大屏点「开始跳舞」，用同一 Wi-Fi 下的手机扫码，或直接选本机摄像头。请留好活动空间，确保双手和双脚都入镜。',
+          )}
         </p>
         <p>
-          跟跳时可点右上角的小窗图标或按 M 查看自己。手机配对时先在手机上开启大屏预览。
-          隐藏小窗后照常评分。
+          {t(
+            'Autoplay follows your current playlist. With a paired phone, step into view for a 6-second countdown. The next song starts 10 seconds after each round.',
+            '默认按当前曲单连播。手机配对后入镜 6 秒开跳，结算 10 秒后自动播放下一首。',
+          )}
         </p>
-        <p>人脸用于朝向提示和本局结算头像，换歌或退出即清除。结束后可以复盘和慢速练习。</p>
+        <p>
+          {t(
+            'Before or between songs, cross your wrists at chest level to pause autoplay. Raise both hands for one second to start. To skip, lower one hand and wave the other above your shoulder. Gestures won’t interrupt a song.',
+            '准备和休息时，胸前交叉双腕暂停连播，举高双手 1 秒开始。切歌时放下一只手，另一只手在肩上方左右来回摆。跳舞时这些手势不会打断歌曲。',
+          )}
+        </p>
+        <p>
+          {t(
+            'Tap the preview icon in the top right or press M to see yourself. If you paired a phone, enable the TV preview on it first. Hiding the preview keeps scoring active.',
+            '跟跳时可点右上角的小窗图标或按 M 查看自己。手机配对时先在手机上开启大屏预览。隐藏小窗后照常评分。',
+          )}
+        </p>
+        <p>
+          {t(
+            'Your face helps check which way you’re facing and gives you a photo on the results screen. Photos clear when you switch songs or leave. After each song, review your moves and practice at a slower speed.',
+            '人脸用于朝向提示和本局结算头像，换歌或退出即清除。结束后可以复盘和慢速练习。',
+          )}
+        </p>
         <button className="primary" onClick={() => modal.current?.close()}>
-          去选歌
+          {t('Choose a song', '去选歌')}
           <ArrowDown />
         </button>
         <div className="setup-actions">
           <Diagnostics />
           <a className="credits" href="/vision/credits.txt" target="_blank" rel="noreferrer">
-            软件与字体许可
+            {t('Software and font licenses', '软件与字体许可')}
           </a>
         </div>
       </dialog>
@@ -459,7 +510,7 @@ function Pager({
     <div className="pager">
       <button
         className="circle"
-        aria-label="上一页"
+        aria-label={t('Previous page', '上一页')}
         disabled={!page}
         onClick={() => setPage(page - 1)}
       >
@@ -470,7 +521,7 @@ function Pager({
       </span>
       <button
         className="circle"
-        aria-label="下一页"
+        aria-label={t('Next page', '下一页')}
         disabled={page + 1 === pages}
         onClick={() => setPage(page + 1)}
       >

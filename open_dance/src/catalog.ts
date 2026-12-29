@@ -1,9 +1,12 @@
 import type { Track } from './dance'
+import { chinese } from './i18n'
 import type { Scoring } from './score'
 import tracks from './tracks.json'
 
 export const songs: Track[] = tracks
-export const levels = ['全部难度', '入门', '进阶', '挑战']
+export const levels = chinese
+  ? ['全部难度', '入门', '进阶', '挑战']
+  : ['All levels', 'Easy', 'Medium', 'Hard']
 export const code = (n: number) => String(n).padStart(2, '0')
 export const music = (song: Track) =>
   '/music/' + code(song.id) + '.mp3?v=' + [song.duration, song.bpm, song.offset].join('-')

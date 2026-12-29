@@ -17,6 +17,8 @@ import { levels, songs } from './catalog'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { cameraHint, confirmedCount, startPrompt } from './duo'
 import { restLabel, restSeconds } from './gestures'
+import { autoplayPaused, autoplayToggle, gestureHelp, home, startingIn, stepIn, t } from './i18n'
+import { Logo } from './Logo'
 import { connect } from './pair'
 import type { Command } from './pair'
 import { portraitNotice, RoundPortraits, validPortrait, withoutPhoto } from './portraits'
@@ -62,7 +64,7 @@ export function useCamera(
 ) {
   const video = useRef<HTMLVideoElement>(null)
   const [streaming, setStreaming] = useState(false)
-  const [status, setStatus] = useState('等待摄像头')
+  const [status, setStatus] = useState(t('Waiting for camera', '等待摄像头'))
   const [retryable, setRetryable] = useState(false)
   const [retry, setRetry] = useState(0)
   const [device, setDevice] = useState('')
@@ -77,7 +79,8 @@ export function useCamera(
         setStatus(message)
         setRetryable(error)
         if (error) logEvent(message)
-        if (!message && scoring) logEvent('摄像头 · 动作识别就绪')
+        if (!message && scoring)
+          logEvent(t('Camera · Motion tracking ready', '摄像头 · 动作识别就绪'))
       },
       scoring ? (...args) => fn.current.receive?.(...args) : undefined,
       device,
@@ -90,7 +93,7 @@ export function useCamera(
     autoPlay: true,
     playsInline: true,
     muted: true,
-    'aria-label': '镜像预览',
+    'aria-label': t('Mirror preview', '镜像预览'),
     onPlaying: () => setStreaming(true),
     onEmptied: () => setStreaming(false),
   }
@@ -141,9 +144,9 @@ export function CameraPicker({
   if (inputs.length < 2) return null
   return (
     <label className="camera-choice">
-      <SwitchCamera /> 切换镜头
+      <SwitchCamera /> {t('Switch camera', '切换镜头')}
       <select
-        aria-label="选择摄像头"
+        aria-label={t('Choose camera', '选择摄像头')}
         value={cam.device || current}
         onChange={(e) => {
           onSwitch?.()
@@ -152,7 +155,7 @@ export function CameraPicker({
       >
         {inputs.map((item, i) => (
           <option key={item.deviceId} value={item.deviceId}>
-            {item.label || '摄像头 ' + (i + 1)}
+            {item.label || t('Camera ', '摄像头 ') + (i + 1)}
           </option>
         ))}
       </select>
@@ -173,7 +176,7 @@ export function CameraView({
       <video {...cam.videoProps} className={live ? 'mirror' : 'capture'} aria-hidden={!live} />
       {visible && !live && (
         <div className="waiting-preview" role="status">
-          {cam.status || '等待摄像头画面…'}
+          {cam.status || t('Waiting for video…', '等待摄像头画面…')}
         </div>
       )}
     </>
@@ -181,7 +184,7 @@ export function CameraView({
 }
 
 export function usePair(active: boolean, capture: Capture, control: (message: Command) => void) {
-  const [status, setStatus] = useState('等待手机扫码')
+  const [status, setStatus] = useState(t('Waiting for scan', '等待手机扫码'))
   const [room, setRoom] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
   const fn = useRef({ capture, control })
@@ -190,7 +193,7 @@ export function usePair(active: boolean, capture: Capture, control: (message: Co
   const drill = useRef<typeof fn.current | null>(null)
   const peer = useRef<ReturnType<typeof connect> | null>(null)
   const refresh = () => {
-    setStatus('等待手机扫码')
+    setStatus(t('Waiting for scan', '等待手机扫码'))
     setRoom(crypto.randomUUID().replaceAll('-', ''))
   }
   useEffect(() => {
@@ -226,20 +229,25 @@ export type PhoneLink = ReturnType<typeof usePair>
 
 export function PhoneMirror({ preview }: Pick<PhoneLink, 'preview'>) {
   return preview ? (
-    <img className="mirror" alt="手机镜像预览" src={preview} />
+    <img className="mirror" alt={t('Phone mirror preview', '手机镜像预览')} src={preview} />
   ) : (
-    <div className="waiting-preview">等待手机画面…</div>
+    <div className="waiting-preview">{t('Waiting for phone video…', '等待手机画面…')}</div>
   )
 }
 
 export function Code({ room }: { room: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const url = location.origin + '/#phone=' + room
+  const url = location.origin + home + '#phone=' + room
   useEffect(() => {
     if (room) void QRCode.toCanvas(ref.current, url, { width: 220, margin: 3 })
   }, [room, url])
   return (
-    <a href={url} target="_blank" rel="noreferrer" aria-label="打开手机端">
+    <a
+      href={room ? url : undefined}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={t('Open phone camera', '打开手机端')}
+    >
       <canvas className="qr" ref={ref} />
     </a>
   )
@@ -260,20 +268,20 @@ export function PlaySettings({
 }) {
   return (
     <div className="play-settings">
-      <div role="group" aria-label="跟跳人数">
+      <div role="group" aria-label={t('Dancers', '跟跳人数')}>
         {(['auto', 'solo', 'duo'] as const).map((option, i) => (
           <button
             key={option}
-            aria-label={option === 'auto' ? '自动' : undefined}
+            aria-label={option === 'auto' ? t('Auto', '自动') : undefined}
             aria-pressed={mode === option}
             onClick={() => onMode(option)}
           >
-            {['自动', '单人', '双人'][i]}
-            {mode === 'auto' && option === mode && detected && ' · ' + detected + '人'}
+            {[t('Auto', '自动'), t('Solo', '单人'), t('Duo', '双人')][i]}
+            {mode === 'auto' && option === mode && detected && ' · ' + detected + t('', '人')}
           </button>
         ))}
       </div>
-      <div role="group" aria-label="评分模式">
+      <div role="group" aria-label={t('Scoring', '评分模式')}>
         {(['relaxed', 'strict'] as const).map((option) => (
           <button key={option} aria-pressed={scoring === option} onClick={() => onScoring(option)}>
             {scoringNames[option]}
@@ -285,9 +293,13 @@ export function PlaySettings({
 }
 
 function faceLabel(frame: Frame) {
-  let face = frame.face ? (frame.facing ? '人脸正面入镜' : '已检测到人脸') : '未检测到人脸'
-  if (frame.faceStatus === 'loading') face = '人脸加载中'
-  if (frame.faceStatus === 'unavailable') face = '人脸提示不可用'
+  let face = frame.face
+    ? frame.facing
+      ? t('Facing forward', '人脸正面入镜')
+      : t('Face detected', '已检测到人脸')
+    : t('No face detected', '未检测到人脸')
+  if (frame.faceStatus === 'loading') face = t('Loading face tracker', '人脸加载中')
+  if (frame.faceStatus === 'unavailable') face = t('Face tracking unavailable', '人脸提示不可用')
   return face
 }
 
@@ -296,10 +308,14 @@ export function Signal({ players, duo }: { players: Players; duo: boolean }) {
     return (
       <div className="player-signals">
         {players.map((player, i) => (
-          <section key={i} className={'seat p' + (i + 1)} aria-label={'P' + (i + 1) + ' 识别状态'}>
-            <strong>{i ? 'P2 右侧' : 'P1 左侧'}</strong>
+          <section
+            key={i}
+            className={'seat p' + (i + 1)}
+            aria-label={'P' + (i + 1) + t(' tracking status', ' 识别状态')}
+          >
+            <strong>{i ? t('P2 Right', 'P2 右侧') : t('P1 Left', 'P1 左侧')}</strong>
             <span className={player.body ? 'ok' : ''}>
-              <Camera /> {player.body ? '已入镜' : '等待入镜'}
+              <Camera /> {player.body ? t('In view', '已入镜') : t('Waiting', '等待入镜')}
             </span>
             <span className={player.face ? 'ok' : ''}>
               <ScanFace /> {faceLabel(player)}
@@ -313,7 +329,7 @@ export function Signal({ players, duo }: { players: Players; duo: boolean }) {
     <div className="signals">
       <span className={frame.body ? 'ok' : ''}>
         <Camera />
-        {frame.body ? '人体已识别' : '等待身体入镜'}
+        {frame.body ? t('Body detected', '人体已识别') : t('Waiting for dancer', '等待身体入镜')}
       </span>
       <span className={frame.face ? 'ok' : ''}>
         <ScanFace />
@@ -324,14 +340,14 @@ export function Signal({ players, duo }: { players: Players; duo: boolean }) {
 }
 
 export function Portrait({ src, player = 1 }: { src?: string; player?: number }) {
-  const label = 'P' + player + ' 结算头像'
+  const label = 'P' + player + t(' results photo', ' 结算头像')
   return validPortrait(src) ? (
     <img className="portrait" src={src} alt={label} draggable={false} />
   ) : (
     <span
       className="portrait fallback"
       role="img"
-      aria-label={label + (src === '' ? '未拍到' : '未显示')}
+      aria-label={label + (src === '' ? t(' missing', '未拍到') : t(' hidden', '未显示'))}
     >
       <ScanFace />
     </span>
@@ -350,7 +366,7 @@ export function Phone({ room }: { room: string }) {
   const [hidden, setHidden] = useState(false)
   const [drill, setDrill] = useState('')
   const [checking, setChecking] = useState(false)
-  const [connection, setConnection] = useState('正在连接大屏…')
+  const [connection, setConnection] = useState(t('Connecting to the big screen…', '正在连接大屏…'))
   const [players, setPlayers] = useState<Players>(nobody)
   const [mode, setMode] = useState<PlayerMode>('auto')
   const [autoDuo, setAutoDuo] = useState(false)
@@ -480,12 +496,13 @@ export function Phone({ room }: { room: string }) {
   }, [sharing, canPreview, hidden, moving, cam.video, live])
   const stop = () => {
     link.current?.close()
-    location.replace('/')
+    location.replace(home)
   }
   return (
     <main className="center phone">
+      <Logo />
       <div className={live ? 'sheet mirror-layout' : 'sheet'}>
-        <button className="circle close" onClick={stop} aria-label="退出配对">
+        <button className="circle close" onClick={stop} aria-label={t('Exit pairing', '退出配对')}>
           <X />
         </button>
         <video
@@ -498,14 +515,20 @@ export function Phone({ room }: { room: string }) {
           {!active && (!done || connection) && (
             <>
               <div className="kicker">
-                <Smartphone /> PHONE CAMERA
+                <Smartphone /> {t('Phone pairing', '手机配对')}
               </div>
-              <h2>手机摄像头</h2>
+              <h2>{t('Phone camera', '手机摄像头')}</h2>
               <p>
                 {connection ||
                   (duo
-                    ? '大屏已连接 · 手机横放，两人分站画面左右。'
-                    : '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。')}
+                    ? t(
+                        'Connected. Turn your phone sideways and stand side by side.',
+                        '大屏已连接 · 手机横放，两人分站画面左右。',
+                      )
+                    : t(
+                        'Connected. Place your phone by the screen with the front camera facing you.',
+                        '大屏已连接 · 把手机靠在大屏旁，前置镜头朝向自己。',
+                      ))}
               </p>
             </>
           )}
@@ -517,11 +540,16 @@ export function Phone({ room }: { room: string }) {
                   checked={shareFace}
                   onChange={(e) => setShareFace(e.target.checked)}
                 />
-                结算时把本局头像发到配对大屏
+                {t('Show results photos on the paired screen', '结算时把本局头像发到配对大屏')}
               </label>
-              <p className="note">每位玩家一张，仅保留到换歌或退出。</p>
+              <p className="note">
+                {t(
+                  'One per dancer. Photos clear when you switch songs or leave.',
+                  '每位玩家一张，仅保留到换歌或退出。',
+                )}
+              </p>
               <button className="primary" onClick={() => setEnabled(true)}>
-                <Camera /> 开启摄像头
+                <Camera /> {t('Enable camera', '开启摄像头')}
               </button>
             </>
           )}
@@ -542,7 +570,7 @@ export function Phone({ room }: { room: string }) {
               ) : (
                 <h2>
                   <Portrait src={photos[0]} />
-                  {score} 分
+                  {score} {t('pts', '分')}
                 </h2>
               )}
               {breaks ? (
@@ -550,26 +578,26 @@ export function Phone({ room }: { room: string }) {
                   <b>{restLabel(seconds, hold)}</b>
                   <strong>{songs.find((t) => t.id === next)?.title}</strong>
                   {photoNote && <span>{photoNote}</span>}
-                  <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                  <span>{gestureHelp}</span>
                   <div className="twins">
                     <button
                       className="text"
                       onClick={() => link.current?.send({ action: hold ? 'unhold' : 'hold' })}
                     >
-                      {hold ? '恢复连播' : '暂停连播'}
+                      {autoplayToggle(hold)}
                     </button>
                     <button
                       className="text"
                       onClick={() => link.current?.send({ action: 'rest-stop' })}
                     >
-                      关闭镜头
+                      {t('Camera off', '关闭镜头')}
                     </button>
                   </div>
                 </div>
               ) : (
                 <p>
                   {photoNote && photoNote + ' · '}
-                  摄像头已关闭，选歌后重新开启。
+                  {t('Camera off. Pick a song to restart it.', '摄像头已关闭，选歌后重新开启。')}
                 </p>
               )}
               <div className="twins">
@@ -577,25 +605,25 @@ export function Phone({ room }: { room: string }) {
                   className="secondary"
                   onClick={() => link.current?.send({ action: 'select', song })}
                 >
-                  再跳一次
+                  {t('Dance again', '再跳一次')}
                 </button>
                 {next && (
                   <button
                     className="primary"
                     onClick={() => link.current?.send({ action: 'next' })}
                   >
-                    下一首
+                    {t('Next song', '下一首')}
                   </button>
                 )}
               </div>
               <select
                 className="secondary phone-pick"
-                aria-label="手机选歌"
+                aria-label={t('Choose song on phone', '手机选歌')}
                 value=""
                 onChange={(e) => link.current?.send({ action: 'select', song: +e.target.value })}
               >
                 <option value="" disabled>
-                  选择其他舞曲
+                  {t('Choose another song', '选择其他舞曲')}
                 </option>
                 {songs.map((track) => (
                   <option key={track.id} value={track.id}>
@@ -607,9 +635,14 @@ export function Phone({ room }: { room: string }) {
           )}
           {drill && !connection && !checking && (
             <>
-              <div className="kicker">分段练习 · 8 拍循环</div>
+              <div className="kicker">{t('Practice · 8-beat loop', '分段练习 · 8 拍循环')}</div>
               <h2>{drill}</h2>
-              <p>开启手机摄像头，为每一遍的重点动作评分。原成绩不变。</p>
+              <p>
+                {t(
+                  'Use your phone camera to score the focus move each time. Your original score stays the same.',
+                  '开启手机摄像头，为每一遍的重点动作评分。原成绩不变。',
+                )}
+              </p>
               <button
                 className="primary"
                 onClick={() => {
@@ -617,7 +650,7 @@ export function Phone({ room }: { room: string }) {
                   link.current?.send({ action: 'check-on' })
                 }}
               >
-                <Camera /> 单拍评分
+                <Camera /> {t('Score move', '单拍评分')}
               </button>
             </>
           )}
@@ -625,10 +658,8 @@ export function Phone({ room }: { room: string }) {
             <>
               {action === 'ready' && (hold || autoplay) && (
                 <div className="break-note">
-                  <b>
-                    {hold ? '连播已暂停' : seconds ? seconds + ' 秒后开始' : '站入画面后开始倒计时'}
-                  </b>
-                  <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                  <b>{hold ? autoplayPaused : seconds ? startingIn(seconds) : stepIn}</b>
+                  <span>{gestureHelp}</span>
                 </div>
               )}
               {action === 'ready' && (
@@ -655,10 +686,10 @@ export function Phone({ room }: { room: string }) {
                   (ready || action === 'setup'
                     ? startPrompt(players, displayMode, scoring)
                     : checking
-                      ? '重点动作 · ' + drill
+                      ? t('Focus · ', '重点动作 · ') + drill
                       : playing
-                        ? '全身已入镜，请看大屏跟跳。'
-                        : '大屏已暂停。')}
+                        ? t('You’re in view. Follow the big screen.', '全身已入镜，请看大屏跟跳。')
+                        : t('Paused on the big screen.', '大屏已暂停。'))}
               </p>
               <div className="phone-actions">
                 {!playing && <CameraPicker cam={cam} onSwitch={() => setSharing(false)} />}
@@ -670,7 +701,7 @@ export function Phone({ room }: { room: string }) {
                       link.current?.send({ action: 'check-off' })
                     }}
                   >
-                    停止评分
+                    {t('Stop scoring', '停止评分')}
                   </button>
                 )}
                 {ready && !cam.status && (
@@ -678,7 +709,9 @@ export function Phone({ room }: { room: string }) {
                     className="primary"
                     onClick={() => link.current?.send({ action: 'start' })}
                   >
-                    {action === 'resume-ready' ? '继续跟跳' : '开始跟跳'}
+                    {action === 'resume-ready'
+                      ? t('Resume dance', '继续跟跳')
+                      : t('Start dancing', '开始跟跳')}
                   </button>
                 )}
                 {canPreview && (
@@ -691,13 +724,13 @@ export function Phone({ room }: { room: string }) {
                     }}
                   >
                     <Monitor />
-                    {sharing ? '关闭大屏预览' : '开启大屏预览'}
+                    {sharing ? t('Hide on TV', '关闭大屏预览') : t('Show on TV', '开启大屏预览')}
                   </button>
                 )}
                 {cam.retryable && (
                   <button className="secondary" onClick={cam.retry}>
                     <RefreshCw />
-                    重试
+                    {t('Retry', '重试')}
                   </button>
                 )}
                 {action === 'paused' && !cam.status && (
@@ -705,7 +738,7 @@ export function Phone({ room }: { room: string }) {
                     className="primary"
                     onClick={() => link.current?.send({ action: 'resume' })}
                   >
-                    继续
+                    {t('Resume', '继续')}
                   </button>
                 )}
                 {playing && (
@@ -713,7 +746,7 @@ export function Phone({ room }: { room: string }) {
                     className="primary"
                     onClick={() => link.current?.send({ action: 'pause' })}
                   >
-                    暂停
+                    {t('Pause', '暂停')}
                   </button>
                 )}
               </div>
@@ -722,14 +755,29 @@ export function Phone({ room }: { room: string }) {
           {live && (
             <p className="note">
               {!canPreview
-                ? '动作在手机上识别，请保持此页面亮屏。'
+                ? t(
+                    'Tracking runs on your phone. Keep this screen on.',
+                    '动作在手机上识别，请保持此页面亮屏。',
+                  )
                 : !sharing
-                  ? '镜像仅手机可见，请保持此页面亮屏。'
+                  ? t(
+                      'Only your phone shows this preview. Keep this screen on.',
+                      '镜像仅手机可见，请保持此页面亮屏。',
+                    )
                   : hidden
-                    ? '大屏已隐藏小窗，画面传输已暂停。'
+                    ? t(
+                        'TV preview hidden. Video sharing paused.',
+                        '大屏已隐藏小窗，画面传输已暂停。',
+                      )
                     : checking
-                      ? '已共享镜像，停止评分时自动关闭。'
-                      : '正在共享镜像，曲间休息时暂停传输。'}
+                      ? t(
+                          'Sharing preview until scoring stops.',
+                          '已共享镜像，停止评分时自动关闭。',
+                        )
+                      : t(
+                          'Sharing preview. Video pauses between songs.',
+                          '正在共享镜像，曲间休息时暂停传输。',
+                        )}
             </p>
           )}
           <div className="phone-footer">
@@ -744,16 +792,16 @@ export function Phone({ room }: { room: string }) {
             )}
             {done && !connection && !drill && (
               <button className="text" onClick={() => link.current?.send({ action: 'practice' })}>
-                分段练习
+                {t('Practice loop', '分段练习')}
               </button>
             )}
             {drill && !connection ? (
               <button className="text" onClick={() => link.current?.send({ action: 'drill-end' })}>
-                <Check /> 结束练习
+                <Check /> {t('End practice', '结束练习')}
               </button>
             ) : (
               <button className="text" onClick={stop}>
-                <Check /> 结束连接
+                <Check /> {t('Disconnect', '结束连接')}
               </button>
             )}
           </div>

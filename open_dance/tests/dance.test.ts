@@ -192,9 +192,9 @@ test('Review leaves missing limbs and uncaptured beats blank', () => {
   judge.advance(Infinity)
   assert.equal(visible(judge.hits[0].pose!.leftArm), false)
   assert.equal(judge.hits[0].parts[0], 0)
-  assert.equal(judge.hits[0].hint, '让左臂完整入镜')
+  assert.equal(judge.hits[0].hint, 'Keep your left arm in view')
   partial.rightLeg[2].v = 0
-  assert.equal(guidance(partial), '退后一点，让右脚入镜')
+  assert.equal(guidance(partial), 'Step back to show your right foot')
   assert.equal(judge.hits[1].pose, null)
 })
 
@@ -205,16 +205,16 @@ test('Coaching distinguishes timing, arm direction and elbow bend', () => {
     judge.advance(Infinity)
     return judge.hits[0].hint
   }
-  assert.equal(tip(target('open'), 0.21), '再早一点')
-  assert.equal(tip(target('open'), -0.2), '再慢一点')
-  assert.equal(tip(target('flex')), '左臂再伸直一点')
+  assert.equal(tip(target('open'), 0.21), 'A little earlier')
+  assert.equal(tip(target('open'), -0.2), 'A little later')
+  assert.equal(tip(target('flex')), 'Straighten your left arm')
   const pose = target('open')
   pose.rightArm[1].y += 74
   pose.rightArm[2].y += 148
-  assert.equal(tip(pose), '右臂抬高一点')
+  assert.equal(tip(pose), 'Raise your right arm')
   pose.rightArm[1].y -= 148
   pose.rightArm[2].y -= 296
-  assert.equal(tip(pose), '右臂放低一点')
+  assert.equal(tip(pose), 'Lower your right arm')
 })
 
 test('Only visible hands held above the shoulders can trigger a start', () => {

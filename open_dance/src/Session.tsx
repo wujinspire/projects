@@ -21,6 +21,8 @@ import type { Track } from './dance'
 import { Diagnostics, logEvent, logRound } from './Diagnostics'
 import { AutoDuo, cameraHint, confirmedCount, Partners, startPrompt } from './duo'
 import { BreakGestures, Countdown, crossed, restLabel, restSeconds } from './gestures'
+import { autoplayPaused, autoplayToggle, gestureHelp, startingIn, stepIn, t } from './i18n'
+import { Logo } from './Logo'
 import { portraitNotice, RoundPortraits } from './portraits'
 import { Review } from './Review'
 import { captureTime, handsUp, Judge, nobody, scoringNames, signalTimeoutMs, solo } from './score'
@@ -52,7 +54,7 @@ type Props = {
   onAutoplay: (value: boolean) => void
 }
 
-const startGesture = { name: '举手开场', pose: target('raise') }
+const startGesture = { name: t('Hands up', '举手开场'), pose: target('raise') }
 const maxStartLagMs = 500
 
 function simulate(judge: Judge, time: number, beat: number) {
@@ -118,7 +120,9 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
   const frame = duo ? players[0] : solo(players)
   const result = selected && partner ? partner : judge
   const photoNote = portraitNotice(photos, privatePhoto)
-  const saved = partner ? 'P1 ' + judge.score + ' · P2 ' + partner.score : judge.score + ' 分'
+  const saved = partner
+    ? 'P1 ' + judge.score + ' · P2 ' + partner.score
+    : judge.score + t(' pts', ' 分')
   const firstMove = recovering ? (cues[judge.hits.length] ?? cues[cues.length - 1]) : cues[0]
 
   function capture(pair: Players, latency: number) {
@@ -139,7 +143,9 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       if (confirmed !== autoDuo) {
         setAutoDuo(confirmed)
         logEvent(
-          confirmed ? '自动 · 左右两人持续入镜，确认双人' : '自动 · 未持续检出两人，回到单人',
+          confirmed
+            ? t('Auto · Two dancers confirmed', '自动 · 左右两人持续入镜，确认双人')
+            : t('Auto · Second dancer lost, back to solo', '自动 · 未持续检出两人，回到单人'),
         )
       }
     }
@@ -147,14 +153,14 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     const blocked = document.hidden || !!document.querySelector('dialog[open]')
     const gesture = waiting && !blocked ? controls.current.observe(pair, duo, now) : null
     if (gesture === 'hold') {
-      logEvent(track.title + ' · 交叉手势暂停连播')
+      logEvent(track.title + t(' · Wrists crossed, autoplay paused', ' · 交叉手势暂停连播'))
       setHold(true)
       setHolding(0)
       raisedAt.current = 0
       return
     }
     if (gesture === 'next' && nextTrack) {
-      logEvent(track.title + ' · 挥手切换到 ' + nextTrack.title)
+      logEvent(track.title + t(' · Waved to skip to ', ' · 挥手切换到 ') + nextTrack.title)
       prepare(nextTrack, true)
       return
     }
@@ -249,7 +255,9 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       if (action === 'camera-lost' || action === 'camera-loading') {
         restFrame.current = null
         setPhoneHint(
-          action === 'camera-lost' ? '请在手机上检查摄像头或重试' : '手机正在启动动作识别…',
+          action === 'camera-lost'
+            ? t('Check the camera on your phone and try again', '请在手机上检查摄像头或重试')
+            : t('Starting motion tracking on your phone…', '手机正在启动动作识别…'),
         )
         if (state === 'playing') interrupt()
         else setFrame(null)
@@ -372,7 +380,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
 
   function chooseMode(choice: PlayerMode) {
     setPlayerMode(choice)
-    logEvent('人数设置 · ' + { auto: '自动', solo: '单人', duo: '双人' }[choice])
+    logEvent(
+      t('Players · ', '人数设置 · ') +
+        { auto: t('Auto', '自动'), solo: t('Solo', '单人'), duo: t('Duo', '双人') }[choice],
+    )
   }
 
   function prepare(song: Track, chain = false, delay = chain ? 3 : 6) {
@@ -458,8 +469,14 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       phone.peer.current?.send({ action: 'paused' })
       setError(
         e.name === 'NotAllowedError'
-          ? '浏览器需要一次点击才能播放音乐，请点「继续」。'
-          : '音乐未能播放，请检查网络后重试。',
+          ? t(
+              'Tap Resume to allow music playback.',
+              '浏览器需要一次点击才能播放音乐，请点「继续」。',
+            )
+          : t(
+              'Music couldn’t play. Check your connection and try again.',
+              '音乐未能播放，请检查网络后重试。',
+            ),
       )
       setState('paused')
     })
@@ -480,13 +497,24 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
 
   function musicFailed() {
     pause()
-    setError('音乐加载中断，请检查网络后点「继续」重试。')
+    setError(
+      t(
+        'Music stopped loading. Check your connection and tap Resume.',
+        '音乐加载中断，请检查网络后点「继续」重试。',
+      ),
+    )
   }
 
   function interrupt() {
     const gap = Math.round(performance.now() - last.current)
-    const source = remote ? '手机' : '本机'
-    logEvent(`${track.title} · ${clock(lastSample.current)} 暂停 · ${source}识别信号中断 ${gap} ms`)
+    const source = remote ? t('Phone', '手机') : t('Local', '本机')
+    logEvent(
+      `${track.title} · ${clock(lastSample.current)} ` +
+        t(
+          `Paused · ${source} tracking lost for ${gap} ms`,
+          `暂停 · ${source}识别信号中断 ${gap} ms`,
+        ),
+    )
     audio.current!.currentTime = lastSample.current
     setFrame(null)
     pause()
@@ -600,7 +628,8 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
     }
     const hide = () => {
       if (document.hidden && state === 'playing') {
-        if (!practice && !demo) logEvent(track.title + ' · 页面切到后台，已暂停')
+        if (!practice && !demo)
+          logEvent(track.title + t(' · Paused while in the background', ' · 页面切到后台，已暂停'))
         pause()
       }
       if (document.hidden && resting) setHold(true)
@@ -620,6 +649,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
       }
       style={{ backgroundImage: 'url(' + stage(track) + ')' }}
     >
+      {state !== 'playing' && <Logo />}
       <audio
         ref={audio}
         preload="auto"
@@ -638,21 +668,28 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             width="640"
             height="400"
             ref={demoCanvas}
-            aria-label="双人模拟动作"
+            aria-label={t('Duo demo moves', '双人模拟动作')}
           />
         )}
         {continuing && (
           <section className={ready ? 'sheet' : undefined} role="status">
-            <div className="kicker">下一首 · {track.title}</div>
+            <div className="kicker">
+              {t('Up next', '下一首')} · {track.title}
+            </div>
             {ready && (
               <>
-                <p>镜头延迟较高，恢复后自动播放。</p>
+                <p>
+                  {t(
+                    'Camera lag detected. Playback will resume when it clears.',
+                    '镜头延迟较高，恢复后自动播放。',
+                  )}
+                </p>
                 <div className="twins">
                   <button className="primary" onClick={() => start(mode)}>
-                    手动开始
+                    {t('Start now', '手动开始')}
                   </button>
                   <button className="secondary" onClick={exit}>
-                    返回曲库
+                    {t('Back to library', '返回曲库')}
                   </button>
                 </div>
               </>
@@ -665,7 +702,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               'setup-panel' + (mirror ? '' : ' sheet') + (mode === 'choose' ? '' : ' calibration')
             }
           >
-            <button className="circle close" onClick={back} aria-label="返回">
+            <button className="circle close" onClick={back} aria-label={t('Back', '返回')}>
               {mode === 'choose' ? <X /> : <ArrowLeft />}
             </button>
             <div className="kicker">
@@ -675,7 +712,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             <h2>{track.title}</h2>
             {recovering && (
               <p>
-                已保留 {saved} · 从 {clock(time)} 继续
+                {t(
+                  `${saved} saved · Resume at ${clock(time)}`,
+                  `已保留 ${saved} · 从 ${clock(time)} 继续`,
+                )}
               </p>
             )}
             {configuring && (
@@ -697,7 +737,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                     setHold(false)
                   }}
                 />
-                自动连播
+                {t('Autoplay', '自动连播')}
               </label>
             )}
             {mode === 'choose' || (remote && status && configuring) ? (
@@ -706,12 +746,18 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                   <div className="pair-first">
                     <Code room={phone.room} />
                     <div>
-                      <strong>手机扫码</strong>
-                      <p>手机放在屏幕旁，镜头对准你。{duo && '两人左右分站。'}</p>
+                      <strong>{t('Scan to pair', '手机扫码')}</strong>
+                      <p>
+                        {t(
+                          'Place your phone by the screen, camera facing you.',
+                          '手机放在屏幕旁，镜头对准你。',
+                        )}
+                        {duo && t(' Stand side by side.', '两人左右分站。')}
+                      </p>
                       <small role="status">{status}</small>
                       <button className="text" onClick={phone.refresh}>
                         <RefreshCw />
-                        刷新二维码
+                        {t('New code', '刷新二维码')}
                       </button>
                     </div>
                   </div>
@@ -719,16 +765,30 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 {!remote && (
                   <p>
                     {duo
-                      ? '共用一个镜头，P1 站左侧，P2 站右侧。两人各自计分。'
+                      ? t(
+                          'Share one camera. P1 on the left and P2 on the right. Each dancer gets a score.',
+                          '共用一个镜头，P1 站左侧，P2 站右侧。两人各自计分。',
+                        )
                       : playerMode === 'auto'
-                        ? '自动识别 1–2 人。双人左右分站，各自计分。'
-                        : '跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。'}
+                        ? t(
+                            'Auto detects one or two dancers. Stand side by side for separate scores.',
+                            '自动识别 1–2 人。双人左右分站，各自计分。',
+                          )
+                        : t(
+                            'Mirror the coach. When the hand on the left goes up, raise your left hand.',
+                            '跟着领舞做镜像动作。屏幕左侧的手抬起时，你也抬左手。',
+                          )}
                   </p>
                 )}
                 <button className="option" onClick={() => change('local')}>
                   <Camera />
                   <span>
-                    本机摄像头<small>{duo ? '双人同屏，独立评分' : '全身入镜，实时评分'}</small>
+                    {t('Use this camera', '本机摄像头')}
+                    <small>
+                      {duo
+                        ? t('One camera, two scores', '双人同屏，独立评分')
+                        : t('Full-body tracking and live scores', '全身入镜，实时评分')}
+                    </small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -736,7 +796,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                   <button className="option" onClick={() => change('phone')}>
                     <MonitorSmartphone />
                     <span>
-                      手机配对<small>大屏播放，手机识别动作</small>
+                      {t('Pair phone', '手机配对')}
+                      <small>
+                        {t('Watch the screen. Your phone tracks you.', '大屏播放，手机识别动作')}
+                      </small>
                     </span>
                     <ChevronRight />
                   </button>
@@ -744,24 +807,36 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 <div className="twins">
                   <button className="secondary" onClick={() => start('practice')}>
                     <Play />
-                    自由练习
+                    {t('Practice', '自由练习')}
                   </button>
                   <button className="secondary" onClick={() => start('demo')}>
                     <CirclePlay />
-                    {duo ? '双人模拟' : '模拟跟跳'}
+                    {duo ? t('Duo demo', '双人模拟') : t('Demo', '模拟跟跳')}
                   </button>
                 </div>
                 <p className="note">
                   {duo
-                    ? '双人模拟中 P2 偶尔慢一拍，无需摄像头。'
-                    : '练习和模拟无需摄像头，不记录成绩。'}
+                    ? t(
+                        'P2 is sometimes a beat late in the demo. No camera needed.',
+                        '双人模拟中 P2 偶尔慢一拍，无需摄像头。',
+                      )
+                    : t(
+                        'Practice and demo need no camera. Scores aren’t saved.',
+                        '练习和模拟无需摄像头，不记录成绩。',
+                      )}
                 </p>
               </>
             ) : (
               <>
                 {remote && status && (
                   <>
-                    <p>手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。{duo && '建议横放手机。'}</p>
+                    <p>
+                      {t(
+                        'Join the same Wi-Fi, scan the code and turn on the front camera.',
+                        '手机和大屏连同一 Wi-Fi，扫码后开启前置摄像头。',
+                      )}
+                      {duo && t(' Turn your phone sideways.', '建议横放手机。')}
+                    </p>
                     <Code room={phone.room} />
                   </>
                 )}
@@ -769,20 +844,22 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 <p className="feedback" role="status">
                   {status ||
                     (!reading &&
-                      (remote ? phoneHint || '请在手机上开启摄像头' : '正在识别动作…')) ||
+                      (remote
+                        ? phoneHint || t('Turn on the camera on your phone', '请在手机上开启摄像头')
+                        : t('Looking for movement…', '正在识别动作…'))) ||
                     hint ||
                     (holding
-                      ? '保持举手 · ' + Math.floor(holding / 10) + '%'
+                      ? t('Keep hands up · ', '保持举手 · ') + Math.floor(holding / 10) + '%'
                       : startPrompt(players, displayMode, scoring))}
                 </p>
                 {ready && configuring && (
                   <div className="break-note">
                     {hold ? (
-                      <b>连播已暂停</b>
+                      <b>{autoplayPaused}</b>
                     ) : (
-                      counting && <b>{present ? seconds + ' 秒后开始' : '站入画面后开始倒计时'}</b>
+                      counting && <b>{present ? startingIn(seconds) : stepIn}</b>
                     )}
-                    <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                    <span>{gestureHelp}</span>
                   </div>
                 )}
                 {ready && (
@@ -805,13 +882,19 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                     )}
                     <IconPose cue={firstMove} active />
                     <span>
-                      {recovering ? '下一拍' : '第一拍'} · {firstMove.name}
+                      {recovering ? t('Next', '下一拍') : t('First', '第一拍')} · {firstMove.name}
                       <small>
                         {configuring && playerMode === 'duo' && players.some((p) => !p.body)
-                          ? '已锁定双人，一个人跳请选「单人」'
+                          ? t(
+                              'Duo is locked. Choose Solo to dance alone.',
+                              '已锁定双人，一个人跳请选「单人」',
+                            )
                           : hint
-                            ? '可先开始，入镜后自动计分'
-                            : '圆环收拢时摆到位'}
+                            ? t(
+                                'Start now. Scoring begins when you’re in view.',
+                                '可先开始，入镜后自动计分',
+                              )
+                            : t('Hit the pose when the ring closes', '圆环收拢时摆到位')}
                       </small>
                     </span>
                   </div>
@@ -819,7 +902,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 {status ? (
                   <button className="secondary" onClick={remote ? phone.refresh : cam.retry}>
                     <RefreshCw />
-                    {remote ? '刷新二维码' : '重新连接'}
+                    {remote ? t('New code', '刷新二维码') : t('Reconnect', '重新连接')}
                   </button>
                 ) : (
                   <button
@@ -828,23 +911,35 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                     onClick={() => start(mode, recovering)}
                   >
                     <Play fill="currentColor" />
-                    {recovering ? '继续跟跳' : '开始跟跳'}
+                    {recovering ? t('Resume dance', '继续跟跳') : t('Start dancing', '开始跟跳')}
                   </button>
                 )}
                 <p className="note">
                   <ShieldCheck />
                   {phonePreview
-                    ? '开跳后画面缩为小窗，可随时隐藏'
+                    ? t(
+                        'Your preview shrinks when you start. Hide it anytime.',
+                        '开跳后画面缩为小窗，可随时隐藏',
+                      )
                     : remote && ready
-                      ? '在手机上点「开启大屏预览」可查看自己'
+                      ? t(
+                          'Tap “Show on TV” on your phone to see yourself here.',
+                          '在手机上点「开启大屏预览」可查看自己',
+                        )
                       : remote
-                        ? '头像仅在手机允许后显示'
-                        : '本局结算显示头像，换歌或退出即清除。'}
+                        ? t(
+                            'Photos appear only if allowed on your phone.',
+                            '头像仅在手机允许后显示',
+                          )
+                        : t(
+                            'Your photo appears in results and clears on exit or song change.',
+                            '本局结算显示头像，换歌或退出即清除。',
+                          )}
                 </p>
                 <div className="setup-actions">
                   {!remote && <CameraPicker cam={cam} />}
                   <button className="text" onClick={() => start('practice')}>
-                    先自由练习
+                    {t('Practice first', '先自由练习')}
                   </button>
                   <Diagnostics />
                 </div>
@@ -857,16 +952,23 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             <div className="kicker">
               {clock(time)} / {clock(track.duration)}
             </div>
-            <h2>已暂停</h2>
+            <h2>{t('Paused', '已暂停')}</h2>
             {error && <p role="alert">{error}</p>}
             {!practice && !demo && ready && (
               <details className="delay">
-                <summary>投屏延迟补偿 · {displayDelay} ms</summary>
-                <p>跟着电视跳却总被判晚时，逐步调高。只影响接下来的评分。</p>
+                <summary>
+                  {t('Display delay', '投屏延迟补偿')} · {displayDelay} ms
+                </summary>
+                <p>
+                  {t(
+                    'If the TV makes you look late, raise this gradually. It affects future beats only.',
+                    '跟着电视跳却总被判晚时，逐步调高。只影响接下来的评分。',
+                  )}
+                </p>
                 <input
                   type="range"
-                  aria-label="投屏延迟补偿"
-                  aria-valuetext={displayDelay + ' 毫秒'}
+                  aria-label={t('Display delay', '投屏延迟补偿')}
+                  aria-valuetext={displayDelay + t(' milliseconds', ' 毫秒')}
                   min={0}
                   max={300}
                   step={25}
@@ -877,31 +979,40 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             )}
             {!practice && !demo && !ready ? (
               <>
-                <p role="status">{status || phoneHint || '摄像头信号中断，正在等待画面恢复'}</p>
-                <p>已保留 {saved} · 重连后可以从这里继续</p>
+                <p role="status">
+                  {status ||
+                    phoneHint ||
+                    t('Camera signal lost. Waiting for video…', '摄像头信号中断，正在等待画面恢复')}
+                </p>
+                <p>
+                  {t(
+                    `${saved} saved · Reconnect to resume here`,
+                    `已保留 ${saved} · 重连后可以从这里继续`,
+                  )}
+                </p>
                 <button className="primary" onClick={reconnect}>
-                  重新连接
+                  {t('Reconnect', '重新连接')}
                 </button>
               </>
             ) : (
               <div className="twins">
                 <button className="primary" onClick={() => start(mode, true)}>
                   <Play />
-                  继续
+                  {t('Resume', '继续')}
                 </button>
                 <button
                   className="secondary"
                   onClick={() => (demo || practice ? start(mode) : prepare(track))}
                 >
                   <RotateCcw />
-                  重来
+                  {t('Restart', '重来')}
                 </button>
               </div>
             )}
             <div className="setup-actions">
               {local && <CameraPicker cam={cam} />}
               <button className="text" onClick={exit}>
-                返回曲库
+                {t('Back to library', '返回曲库')}
               </button>
               {!practice && !demo && <Diagnostics />}
             </div>
@@ -922,26 +1033,30 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
           <div className="kicker">
             <Trophy />
             {demo
-              ? '模拟成绩 · 不记纪录'
+              ? t('Demo score · Not saved', '模拟成绩 · 不记纪录')
               : practice
-                ? '练习完成'
+                ? t('Practice complete', '练习完成')
                 : partner
-                  ? '双人成绩 · ' + scoringNames[scoring]
+                  ? t('Duo scores · ', '双人成绩 · ') + scoringNames[scoring]
                   : record
-                    ? '新的个人最佳 · ' + scoringNames[scoring]
-                    : '本次成绩 · ' + scoringNames[scoring]}
+                    ? t('New personal best · ', '新的个人最佳 · ') + scoringNames[scoring]
+                    : t('Your score · ', '本次成绩 · ') + scoringNames[scoring]}
           </div>
           <h2>{track.title}</h2>
           {!practice && (
             <>
               {partner ? (
-                <div className="pair-results" role="group" aria-label="选择复盘玩家">
+                <div
+                  className="pair-results"
+                  role="group"
+                  aria-label={t('Choose a dancer to review', '选择复盘玩家')}
+                >
                   {[judge, partner].map((card, i) => (
                     <button
                       key={i}
                       className={'p' + (i + 1)}
                       aria-pressed={selected === i}
-                      aria-label={'查看 P' + (i + 1) + ' 成绩'}
+                      aria-label={t(`View P${i + 1} score`, `查看 P${i + 1} 成绩`)}
                       onClick={() => {
                         setSelected(i)
                         if (resting) setHold(true)
@@ -951,7 +1066,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                         {!demo && <Portrait src={photos[i]} player={i + 1} />}P{i + 1}
                       </strong>
                       <span className="final-score">{card.score}</span>
-                      <small>最长 {card.longest} 连击</small>
+                      <small>{t(`Best combo ${card.longest}`, `最长 ${card.longest} 连击`)}</small>
                     </button>
                   ))}
                 </div>
@@ -965,7 +1080,7 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               <div className="summary">
                 {partner && <b className={'p' + (selected + 1)}>P{selected + 1}</b>}
                 <span>
-                  完美动作{' '}
+                  {t('Perfect', '完美动作')}{' '}
                   <b>
                     {result.hits.filter((hit) => hit.grade === 'PERFECT').length}/{cues.length}
                   </b>
@@ -973,11 +1088,12 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                 <span>
                   {partner ? (
                     <>
-                      最高单拍 <b>{Math.max(...result.hits.map((h) => h.score))}</b>
+                      {t('Best move', '最高单拍')}{' '}
+                      <b>{Math.max(...result.hits.map((h) => h.score))}</b>
                     </>
                   ) : (
                     <>
-                      最长连击 <b>{judge.longest}</b>
+                      {t('Best combo', '最长连击')} <b>{judge.longest}</b>
                     </>
                   )}
                 </span>
@@ -987,12 +1103,16 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
                   <div>
                     <strong>{restLabel(seconds, hold)}</strong>
                     <b>{nextTrack?.title}</b>
-                    <span>举双手开始 · 交叉暂停 · 摆手换歌</span>
+                    <span>{gestureHelp}</span>
                   </div>
                   <button className="secondary" onClick={() => setHold(!hold)}>
-                    {hold ? '恢复连播' : '暂停连播'}
+                    {autoplayToggle(hold)}
                   </button>
-                  <button className="circle" aria-label="结束连播并关闭镜头" onClick={stopRest}>
+                  <button
+                    className="circle"
+                    aria-label={t('End autoplay and turn off camera', '结束连播并关闭镜头')}
+                    onClick={stopRest}
+                  >
                     <X />
                   </button>
                 </div>
@@ -1000,10 +1120,19 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               <p className="note">
                 {photoNote && photoNote + ' · '}
                 {!result.hits.some((hit) => hit.pose)
-                  ? '本局未捕捉到动作，请退后让肩膀和腰入镜'
+                  ? t(
+                      'No moves captured. Step back to show your shoulders and hips.',
+                      '本局未捕捉到动作，请退后让肩膀和腰入镜',
+                    )
                   : partner
-                    ? '点选分数切换玩家 · 每人满分 10,000'
-                    : '动作匹配度 · 节拍与动作变化另计'}
+                    ? t(
+                        'Tap a score to switch dancers · 10,000 points each',
+                        '点选分数切换玩家 · 每人满分 10,000',
+                      )
+                    : t(
+                        'Pose match · Timing and movement scored separately',
+                        '动作匹配度 · 节拍与动作变化另计',
+                      )}
               </p>
               <Parts
                 values={Array.from(
@@ -1023,10 +1152,10 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
               }}
             >
               <RotateCcw />
-              再跳一次
+              {t('Dance again', '再跳一次')}
             </button>
             <button className="secondary" onClick={exit}>
-              返回曲库
+              {t('Back to library', '返回曲库')}
             </button>
           </div>
           <div className="after-song" onClickCapture={resting ? stopRest : undefined}>
@@ -1043,7 +1172,8 @@ export function Session({ initial, track, nextTrack, select, exit, autoplay, onA
             {nextTrack && (
               <button className="text" onClick={() => prepare(nextTrack, resting)}>
                 <span>
-                  下一首<span className="next-title"> · {nextTrack.title}</span>
+                  {t('Next song', '下一首')}
+                  <span className="next-title"> · {nextTrack.title}</span>
                 </span>
                 <ChevronRight />
               </button>

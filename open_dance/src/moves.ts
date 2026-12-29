@@ -1,3 +1,4 @@
+import { chinese } from './i18n'
 import type { motion } from './motion'
 
 export type Footwork =
@@ -78,15 +79,67 @@ export const moves = {
   skim: ['交叉扫腿', [57, 66, 117, 187], -37, -8, 19, 'cross', 'back', '脚尖掠过前方，双臂斜开'],
 } as const satisfies Record<string, Move>
 
+const english: Record<keyof typeof moves, [name: string, tip: string]> = {
+  rest: ['Get ready', 'Relax your shoulders. Soften your knees.'],
+  raise: ['Hands up', 'Reach up, palms forward.'],
+  open: ['Arms wide', 'Fingers together, palms forward.'],
+  star: ['High V', 'Spread your arms, palms back.'],
+  up: ['Push up', 'Lift your forearms, palms out.'],
+  flex: ['Flex', 'Make fists. Elbows at shoulder height.'],
+  down: ['Low push', 'Bend your knees and push out.'],
+  low: ['Squat', 'Sink low, fists by your shoulders.'],
+  wing: ['Wings', 'Elbows up, palms back.'],
+  cross: ['Wrist cross', 'Cross at your chest, palms in.'],
+  clap: ['Clap', 'Clap on the beat at chest height.'],
+  crown: ['Crown', 'Fingertips meet overhead, elbows wide.'],
+  jump: ['Star jump', 'Dip, jump and land softly.'],
+  pop: ['Shoulder pop', 'Shrug and make hearts by your cheeks.'],
+  fan: ['Fan out', 'Turn palms out and spread your fingers.'],
+  reach: ['Reach', 'Step wide and reach, palm forward.'],
+  disco: ['Disco point', 'Point up and tap the same foot.'],
+  wave: ['Hip sway', 'Lift your wrist and swing your hip out.'],
+  pull: ['Bow pull', 'Step out. Pull the other elbow back.'],
+  sweep: ['Sweep', 'Bend low, backs of hands out.'],
+  push: ['Side push', 'Lunge and push both palms sideways.'],
+  sky: ['High punch', 'Punch up and flex the same foot.'],
+  knee: ['Knee lift', 'Thigh up, toes down.'],
+  kick: ['Side kick', 'Lift your knee, kick and point your toes.'],
+  step: ['Toe tap', 'Tap lightly. Keep your weight back.'],
+  curl: ['Knee crunch', 'Bring knee and elbow together.'],
+  heel: ['Heel tap', 'Toes up, opposite hand high.'],
+  hook: ['Heel curl', 'Heel back, same hand points up.'],
+  turn: ['Turn & push', 'Pivot your feet and push to the side.'],
+  spin: ['Spin', 'Arms in. Turn once and face front.'],
+  rope: ['Skip', 'Circle your wrists and switch feet.'],
+  frame: ['Face frame', 'Cross your toes and frame your face.'],
+  flick: ['Kick flick', 'Flick one foot. Lift the opposite wrist.'],
+  back: ['Step back', 'Tap behind and turn palms up.'],
+  mambo: ['Mambo', 'Rock forward and pump your elbows.'],
+  line: ['Balance', 'Lift one leg behind and lean forward.'],
+  lock: ['Lock', 'Lift one elbow. Drop and freeze.'],
+  vogue: ['Wrist fold', 'Fold wrists in and cross your toes.'],
+  twist: ['Hip twist', 'Pivot your feet. Counter with shoulders.'],
+  bloom: ['Bloom', 'Fingertips in, other arm arched high.'],
+  stride: ['Lunge', 'Point one hand down and one up.'],
+  snap: ['Knee pop', 'Flick a heart, knee turned out.'],
+  skim: ['Leg sweep', 'Sweep toes across. Arms diagonal.'],
+}
+
 export type Step = keyof typeof moves | `L${keyof typeof moves}` | `R${keyof typeof moves}`
 
 export function move(step: Step) {
   const sided = step.startsWith('L') || step.startsWith('R')
   const key = (sided ? step.slice(1) : step) as keyof typeof moves
   if (!Object.hasOwn(moves, key)) throw new Error('Unknown move ' + step)
-  const [label, arms, weight, lean, sink, foot, hand, tip] = moves[key]
+  const [title, arms, weight, lean, sink, foot, hand, hint] = moves[key]
+  const label = chinese ? title : english[key][0]
+  const tip = chinese ? hint : english[key][1]
   const side = step.startsWith('R') ? 1 : -1
-  const name = (sided ? (side < 0 ? '左' : '右') : '') + label
+  const name = !sided
+    ? label
+    : chinese
+      ? (side < 0 ? '左' : '右') + label
+      : label + (side < 0 ? ' left' : ' right')
   return { key, name, tip, arms, weight: weight * side, lean: lean * side, sink, foot, hand, side }
 }
 

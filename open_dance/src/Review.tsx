@@ -4,6 +4,7 @@ import { useImperativeHandle, useRef, useState } from 'react'
 import { clock } from './catalog'
 import type { Pose, Track } from './dance'
 import { Drill } from './Drill'
+import { t } from './i18n'
 import { parts, visible } from './score'
 import type { Judge } from './score'
 import { IconPose, Parts } from './Stage'
@@ -51,39 +52,49 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
   const cue = cues[index]
   const hit = hits[index]
   const pose = hit.pose
-  const label = player ? player + ' 的动作' : demo ? '模拟动作' : '你的动作'
+  const label = player
+    ? t(player + '’s pose', player + ' 的动作')
+    : demo
+      ? t('Demo pose', '模拟动作')
+      : t('Your pose', '你的动作')
   const scale = pose ? fitPose(pose) : 1
   const weak = hits.find((h) => h.index > index && h.score < 90) ?? hits.find((h) => h.score < 90)
   const delay = Math.round(hit.delta * 1000)
   const timing =
-    Math.abs(delay) < 50 ? '正拍' : (delay > 0 ? '晚 ' : '早 ') + Math.abs(delay) + ' ms'
+    Math.abs(delay) < 50
+      ? t('On beat', '正拍')
+      : t(
+          Math.abs(delay) + (delay > 0 ? ' ms late' : ' ms early'),
+          (delay > 0 ? '晚 ' : '早 ') + Math.abs(delay) + ' ms',
+        )
   return (
     <>
       <button className="text review-open" onClick={() => dialog.current?.showModal()}>
-        <ListChecks /> 动作复盘
+        <ListChecks /> {t('Review', '动作复盘')}
       </button>
-      <dialog className="review" ref={dialog} aria-label="动作复盘">
+      <dialog className="review" ref={dialog} aria-label={t('Review', '动作复盘')}>
         <button
           className="circle close"
-          aria-label="关闭复盘"
+          aria-label={t('Close review', '关闭复盘')}
           onClick={() => dialog.current?.close()}
         >
           <X />
         </button>
         <div className="kicker">
           {player && player + ' · '}
-          {clock(cue.time)} · 第 {index + 1} / {hits.length} 个动作
+          {clock(cue.time)} ·{' '}
+          {t(`Move ${index + 1} / ${hits.length}`, `第 ${index + 1} / ${hits.length} 个动作`)}
         </div>
         <div className="review-pose">
           <figure>
             <IconPose cue={cue} scale={scale} />
-            <figcaption>目标动作</figcaption>
+            <figcaption>{t('Target pose', '目标动作')}</figcaption>
           </figure>
           <figure>
             {pose ? (
               <IconPose cue={{ name: label, pose }} values={hit.parts} scale={scale} />
             ) : (
-              <div className="no-pose">未入镜</div>
+              <div className="no-pose">{t('Offscreen', '未入镜')}</div>
             )}
             <figcaption>{label}</figcaption>
           </figure>
@@ -93,21 +104,29 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
             <strong className={hit.grade}>
               {hit.grade} · {hit.score}/100
             </strong>
-            <p>{hit.hint || '保持这个节奏'}</p>
+            <p>{hit.hint || t('Keep that rhythm', '保持这个节奏')}</p>
           </div>
         </div>
         <Parts values={hit.parts} pose={pose} />
         <p className="factors">
           <span>
-            节拍 × {Math.round(hit.rhythm * 100)}% {hit.rhythm > 0 && ' · ' + timing}
+            {t('Timing', '节拍')} × {Math.round(hit.rhythm * 100)}%{' '}
+            {hit.rhythm > 0 && ' · ' + timing}
           </span>
-          <span>动作变化 × {Math.round(hit.motion * 100)}%</span>
+          <span>
+            {t('Movement', '动作变化')} × {Math.round(hit.motion * 100)}%
+          </span>
         </p>
-        <p className="note">取本拍最高分的一帧。颜色对应分值，未识别的部位留空。</p>
+        <p className="note">
+          {t(
+            'Your best frame on this beat. Colors show scores. Unseen body parts are blank.',
+            '取本拍最高分的一帧。颜色对应分值，未识别的部位留空。',
+          )}
+        </p>
         <div className="scrub">
           <button
             className="circle"
-            aria-label="上个动作"
+            aria-label={t('Previous move', '上个动作')}
             disabled={!index}
             onClick={() => setIndex(index - 1)}
           >
@@ -125,8 +144,11 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
             </div>
             <input
               type="range"
-              aria-label="选择动作"
-              aria-valuetext={`第 ${index + 1} 个，${cue.name}，${hit.score} 分`}
+              aria-label={t('Choose a move', '选择动作')}
+              aria-valuetext={t(
+                `Move ${index + 1}, ${cue.name}, ${hit.score} points`,
+                `第 ${index + 1} 个，${cue.name}，${hit.score} 分`,
+              )}
               min={1}
               max={hits.length}
               value={index + 1}
@@ -135,7 +157,7 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
           </div>
           <button
             className="circle"
-            aria-label="下个动作"
+            aria-label={t('Next move', '下个动作')}
             disabled={index === hits.length - 1}
             onClick={() => setIndex(index + 1)}
           >
@@ -145,11 +167,11 @@ export function Review({ judge, demo, track, audio, displayDelay, phone, player 
         <div className="review-actions">
           {weak && weak.index !== index && (
             <button className="text skip-weak" onClick={() => setIndex(weak.index)}>
-              下个易错动作 <ChevronRight />
+              {t('Next weak spot', '下个易错动作')} <ChevronRight />
             </button>
           )}
           <button className="primary" onClick={() => setPracticing(true)}>
-            <Repeat /> 练这一段
+            <Repeat /> {t('Practice loop', '练这一段')}
           </button>
         </div>
       </dialog>

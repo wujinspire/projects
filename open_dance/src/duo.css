@@ -218,11 +218,17 @@
   .player-hit b {
     font-size: 1.4em;
   }
-  .mirror-layout:has(.player-signals) h2 {
-    display: none;
+  .mirror-layout .close {
+    left: 54px;
+    right: auto;
+    top: 8px;
+    background: #17132de6;
   }
-  .mirror-layout:has(.player-signals) .tutorial {
-    margin-bottom: 6px;
+  .center:has(.mirror-layout) {
+    padding-block: 6px;
+  }
+  .mirror-layout .break-note {
+    margin-block: 4px;
   }
 }
 @media (max-aspect-ratio: 3/4), (max-width: 630px) and (orientation: portrait) {
@@ -285,10 +291,10 @@
 }
 
 @media (max-height: 620px) {
-  .setup-panel.sheet:not(.calibration) {
+  .setup-panel.sheet {
     padding: 16px;
   }
-  .setup-panel.sheet:not(.calibration) :is(.kicker, .note) {
+  .setup-panel.sheet :is(.kicker, .note) {
     display: none;
   }
   .setup-panel.sheet h2 {
@@ -332,58 +338,61 @@
     font-size: 17px;
   }
 }
-@media (max-width: 700px) and (orientation: portrait) and (max-height: 800px),
-  (max-aspect-ratio: 4/5) and (max-height: 800px) {
-  .setup .mirror-layout:has(.player-signals) {
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 900px),
+  (max-aspect-ratio: 4/5) and (max-height: 900px) {
+  .setup .mirror-layout {
     gap: 5px;
   }
-  .setup .mirror-layout:has(.player-signals) .mirror {
-    max-height: clamp(20dvh, calc(100dvh - 436px), 41dvh);
+  .setup .mirror-layout .mirror {
+    max-height: clamp(20dvh, calc(100dvh - 510px), 38dvh);
   }
-  .setup .mirror-layout:has(.player-signals) :is(.note, h2) {
+}
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 800px),
+  (max-aspect-ratio: 4/5) and (max-height: 800px) {
+  .setup .mirror-layout .note,
+  .setup .mirror-layout:has(.player-signals) h2 {
     display: none;
   }
   .mirror-layout:has(.player-signals) .feedback {
     margin: 8px 0;
   }
 }
-@media (max-height: 420px) and (orientation: landscape),
-  (max-height: 545px) and (orientation: portrait) {
-  .mirror-layout:has(.player-signals) :is(h2, .note, .tutorial small) {
+@media (max-height: 450px) and (orientation: landscape),
+  (max-height: 620px) and (orientation: portrait) {
+  .mirror-layout :is(.note, .tutorial small),
+  .setup .mirror-layout h2 {
     display: none;
   }
-  .mirror-layout:has(.player-signals) .close {
-    top: 8px;
-    left: 8px;
-    right: auto;
-  }
-  .mirror-layout:has(.player-signals) .primary {
+  .mirror-layout .primary {
     --size: 40px;
     font-size: 18px;
   }
-  .mirror-layout:has(.player-signals) .feedback {
+  .mirror-layout .feedback {
     font-size: clamp(20px, 4vw, 24px);
     margin: 6px 0;
   }
-  .mirror-layout:has(.player-signals) .tutorial {
+  .mirror-layout .tutorial {
     font-size: 16px;
     margin: 0 0 6px;
   }
-  .mirror-layout:has(.player-signals) .tutorial canvas {
+  .mirror-layout .tutorial canvas {
     width: 36px;
     border-radius: 10px;
   }
-  .mirror-layout:has(.player-signals) :is(.play-settings, .player-signals) {
+  .mirror-layout :is(.play-settings, .player-signals, .signals) {
     margin: 4px 0;
   }
   .seat {
     font-size: 12px;
     padding-block: 3px;
   }
-  .mirror-layout:has(.player-signals) :is(.text, .camera-choice) {
+  .mirror-layout :is(.text, .camera-choice) {
     min-height: 32px;
     font-size: 13px;
   }
+}
+@media (max-height: 420px) and (orientation: landscape),
+  (max-height: 545px) and (orientation: portrait) {
   .sheet.results:has(.pair-results) :is(.kicker, .note) {
     display: none;
   }
@@ -703,7 +712,7 @@
 }
 .target .move-tip {
   max-width: min(12em, 16vw);
-  font-size: clamp(16px, 1.36vw, 24px);
+  font-size: clamp(15px, min(1.36vw, 2.35dvh), 24px);
   color: var(--mint);
   text-wrap: balance;
   white-space: normal;
@@ -748,9 +757,14 @@
     font-size: 14px;
   }
 }
-@media (max-height: 630px), (max-width: 720px) {
+@media (max-height: 680px), (max-width: 720px) {
   .pair-first {
     margin: 6px 0;
+  }
+}
+@media (max-height: 680px) and (orientation: portrait) {
+  .setup-panel.sheet:has(.pair-first) {
+    padding-block: 18px;
   }
 }
 @media (max-aspect-ratio: 3/4), (max-width: 630px) and (orientation: portrait) {
@@ -821,10 +835,8 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: center;
-    gap: 6px 12px;
-  }
-  .setup-panel.sheet:has(.pair-first) :is(.kicker, .note) {
-    display: none;
+    padding: 10px 14px;
+    gap: 4px 12px;
   }
   .setup-panel.sheet:has(.pair-first) h2 {
     grid-column: 1/-1;
@@ -863,6 +875,16 @@
   }
 }
 @media (max-height: 330px) {
+  .setup .mirror-layout .tutorial,
+  .results > .kicker {
+    display: none;
+  }
+  .results > .note {
+    line-height: 1.25;
+  }
+  .setup:has(.pair-first) {
+    padding-block: 3px;
+  }
   .target .move-tip {
     display: none;
   }

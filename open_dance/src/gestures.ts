@@ -1,12 +1,15 @@
 import { mid } from './dance'
 import type { Body } from './dance'
+import { autoplayPaused, t } from './i18n'
 import { handsUp, solo, visible } from './score'
 import type { Players } from './score'
 
 export const restSeconds = 10
 
 export function restLabel(seconds = restSeconds, hold = false) {
-  return hold ? '连播已暂停' : seconds + ' 秒后自动播放下一首'
+  return hold
+    ? autoplayPaused
+    : t(`Next song starts in ${seconds}s`, seconds + ' 秒后自动播放下一首')
 }
 
 function torso(b: Body) {

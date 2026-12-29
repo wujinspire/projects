@@ -10,14 +10,19 @@ import type { Frame, PlayerMode, Players } from './score'
 
 type Input = ImageBitmap | OffscreenCanvas
 
-export class ModelDownloadError extends Error {}
+export class ModelDownloadError extends Error {
+  constructor(
+    readonly asset: 'model' | 'engine',
+    readonly status?: number,
+  ) {
+    super('Failed to download ' + asset)
+  }
+}
 
 async function load(path: string) {
   const response = await fetch(path).catch(() => null)
   if (!response?.ok) {
-    const name = path.endsWith('.task') ? '动作模型' : '识别引擎'
-    const reason = response ? 'HTTP ' + response.status : '请检查网络'
-    throw new ModelDownloadError(name + '下载失败（' + reason + '），请重试')
+    throw new ModelDownloadError(path.endsWith('.task') ? 'model' : 'engine', response?.status)
   }
   return response
 }

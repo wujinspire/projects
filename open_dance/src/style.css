@@ -104,17 +104,31 @@ nav,
 }
 header {
   height: clamp(74px, 6.4vw, 106px);
-  gap: 5vw;
+  gap: 14px;
 }
 .logo {
   font: 900 italic clamp(22px, 2.08vw, 35px)/0.95 var(--display);
   letter-spacing: -0.02em;
   white-space: nowrap;
+  flex: none;
+  color: white;
+  text-decoration: none;
+  border-radius: 8px;
+  min-height: 40px;
+}
+.logo span {
+  display: flex;
+  align-items: center;
 }
 .logo img {
   width: 1.46em;
+  aspect-ratio: 1;
   margin-right: 0.28em;
   transform: rotate(-10deg);
+  transition: transform 0.18s;
+}
+.logo:is(:hover, :focus-visible) img {
+  transform: rotate(0deg) scale(1.07);
 }
 .logo b {
   font: inherit;
@@ -127,7 +141,25 @@ header {
 }
 nav {
   align-self: stretch;
+  flex: 1;
+  margin-left: 4vw;
   gap: 2.5vw;
+}
+.language {
+  display: inline-flex;
+  gap: 0.5em;
+  align-items: center;
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 0.5em;
+  text-decoration: none;
+  border-radius: 8px;
+  color: #e0dff2;
+  font-size: 15px;
+  font-weight: 700;
+}
+.language:hover {
+  color: var(--lime);
 }
 nav button {
   height: 100%;
@@ -401,6 +433,7 @@ h2 {
 .tile {
   display: block;
   text-align: left;
+  align-self: start;
   border-radius: 14px;
 }
 .cover {
@@ -476,8 +509,12 @@ h2 {
   font-size: 14px;
   justify-content: space-between;
   padding: 0 2px;
+  gap: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .detail .level {
+  flex: none;
   font-size: 13px;
 }
 .nothing,
@@ -496,10 +533,34 @@ h2 {
   position: fixed;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   isolation: isolate;
   overflow: auto;
   padding: 20px;
+}
+.center .logo {
+  font-size: clamp(18px, 1.67vw, 29px);
+  filter: drop-shadow(0 2px 5px #100827aa);
+}
+.center > .logo {
+  position: absolute;
+  top: max(2.5%, env(safe-area-inset-top));
+  left: max(3.5%, env(safe-area-inset-left));
+  z-index: 2;
+}
+@media (max-width: 920px), (max-height: 540px) {
+  .center > .logo {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .center > .logo span {
+    display: none;
+  }
+  .center > .logo img {
+    width: 34px;
+    margin: 0 3px;
+  }
 }
 .sheet,
 dialog {
@@ -586,6 +647,7 @@ dialog p {
 }
 .option {
   width: 100%;
+  white-space: normal;
   padding: 19px 16px;
   justify-content: start;
   text-align: left;
@@ -886,7 +948,8 @@ dialog p {
 }
 .hud {
   position: absolute;
-  inset: 3% 3.5% auto;
+  inset: max(3%, env(safe-area-inset-top)) max(3.5%, env(safe-area-inset-right)) auto
+    max(3.5%, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: clamp(8px, 1vw, 14px);
@@ -924,6 +987,14 @@ dialog p {
   display: grid;
   line-height: 1.15;
   margin-right: auto;
+  border-left: 1px solid #ffffff4a;
+  padding-left: clamp(10px, 1.15vw, 22px);
+  min-width: 0;
+}
+.song-title > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .song-title b {
   font-size: clamp(20px, 2.1vw, 36px);
@@ -936,15 +1007,29 @@ dialog p {
   font-size: clamp(13px, 1vw, 18px);
   margin-top: 6px;
 }
+@media (max-width: 600px) {
+  .hud .logo span {
+    display: none;
+  }
+  .hud .logo img {
+    width: 32px;
+    margin: 0 3px;
+  }
+  .song-title {
+    border: 0;
+    padding: 0;
+  }
+}
 .progress {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   text-align: center;
   font-size: 14px;
   gap: 6px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 34vw;
+  flex: 1;
+  min-width: 0;
+  max-width: 34vw;
+  margin-right: auto;
 }
 .progress div {
   background: #140d35a8;
@@ -954,6 +1039,7 @@ dialog p {
 }
 .progress input {
   width: 100%;
+  min-width: 0;
   height: 24px;
   margin: -9px 0;
   padding: 0;
@@ -1149,6 +1235,18 @@ dialog p {
 }
 .next svg {
   color: var(--mint);
+}
+@media (orientation: landscape) {
+  .next {
+    max-width: 23vw;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .with-mirror .target {
+    font-size: clamp(18px, min(1.8vw, 3dvh), 34px);
+    gap: 0.28em;
+    padding: 0.45em 0.7em;
+  }
 }
 .count,
 .warning {
@@ -1517,7 +1615,13 @@ dialog p {
     display: none;
   }
   header {
-    gap: 3vw;
+    gap: 9px;
+  }
+  nav {
+    margin-left: 1.5vw;
+  }
+  .language {
+    font-size: 14px;
   }
   .right,
   .actions {
@@ -1577,9 +1681,13 @@ dialog p {
   }
   nav {
     order: 3;
-    width: 100%;
+    margin-left: 0;
+    flex: 0 0 100%;
     height: 52px;
     gap: 28px;
+  }
+  .language {
+    padding: 0;
   }
   nav button {
     font-size: 15px;
@@ -1725,11 +1833,17 @@ dialog p {
   }
 }
 @media (max-width: 370px) {
+  nav {
+    gap: 16px;
+  }
   .logo {
     font-size: 19px;
   }
   .right {
     gap: 4px;
+  }
+  .right .secondary svg {
+    display: none;
   }
   .actions button {
     --size: 42px;
@@ -1883,7 +1997,7 @@ dialog p {
     text-wrap: balance;
   }
   .hud {
-    top: 2%;
+    top: max(2%, env(safe-area-inset-top));
     gap: 7px;
   }
   .hud button {
@@ -1897,8 +2011,11 @@ dialog p {
     font-size: 11px;
   }
   .progress {
+    position: absolute;
+    left: 0;
     top: calc(100% + 10px);
     width: 100%;
+    max-width: none;
     font-size: 0;
   }
   .progress div {
@@ -1929,8 +2046,14 @@ dialog p {
   }
   .score .parts {
     gap: 0.55vh;
-    font-size: clamp(11px, 1.65vh, 16px);
-    padding: 1.3vh 10px;
+    font-size: clamp(10px, 3.2vw, 16px);
+    padding: 1.3vh 1.9vw;
+  }
+  .score .parts i {
+    min-width: 0;
+  }
+  .score .parts span {
+    white-space: nowrap;
   }
   .verdict {
     margin: 0 0 0 auto;
@@ -1964,6 +2087,11 @@ dialog p {
   }
   .next {
     flex-direction: column;
+    width: 18vw;
+    white-space: normal;
+  }
+  .playing:not(:has(.pair-board)) .target {
+    max-width: 29vw;
   }
   .next svg {
     display: none;
@@ -1980,7 +2108,7 @@ dialog p {
   }
   .count,
   .warning {
-    bottom: 23%;
+    bottom: max(27%, 176px);
     padding: 0.32em 0.8em;
     font-size: 14px;
   }
@@ -1991,6 +2119,21 @@ dialog p {
   .beatline i {
     height: 7px;
     width: 7px;
+  }
+}
+@media (max-width: 359px) and (orientation: portrait) {
+  .hud {
+    gap: 4px;
+  }
+  .hud button {
+    --size: 32px;
+  }
+  .hud .logo img {
+    width: 28px;
+    margin: 0 2px;
+  }
+  .song-title b {
+    font-size: 16px;
   }
 }
 @media (max-height: 720px) {
@@ -2013,6 +2156,10 @@ dialog p {
   }
 }
 @media (max-height: 620px) and (orientation: portrait) {
+  .playing:not(.training) :is(.count, .warning) {
+    top: 28%;
+    bottom: auto;
+  }
   .training .dancer {
     max-height: calc(74% - 120px);
   }
@@ -2075,7 +2222,6 @@ dialog p {
 }
 @media (max-height: 570px) and (orientation: landscape) {
   .hud {
-    top: 3%;
     gap: 6px;
   }
   .song-title b {
@@ -2289,11 +2435,8 @@ dialog p {
   .training .drill-controls {
     width: 20vw;
   }
-  .progress {
-    width: 24vw;
-  }
   .mirror-layout .close {
-    left: 10px;
+    right: 10px;
     top: 10px;
   }
   .mirror-layout .feedback {

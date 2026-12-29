@@ -1,4 +1,5 @@
 import { clamp } from './dance'
+import { t } from './i18n'
 import {
   distinctJoints,
   empty,
@@ -67,25 +68,40 @@ export class AutoDuo {
 export function cameraHint(players: Players, mode: PlayerMode) {
   if (mode === 'duo') return pairHint(players)
   if (mode === 'auto' && players.every((p) => p.body)) {
-    return canJoin(players) ? '正在确认双人…' : '两人请分开站，或点「双人」'
+    return canJoin(players)
+      ? t('Checking for two dancers…', '正在确认双人…')
+      : t('Stand apart or choose Duo', '两人请分开站，或点「双人」')
   }
-  if (mode === 'auto' && players.every((p) => p.face)) return '两人请退后，或点「双人」'
+  if (mode === 'auto' && players.every((p) => p.face))
+    return t('Both step back or choose Duo', '两人请退后，或点「双人」')
   const frame = solo(players)
   return guidance(frame.body, frame.face)
 }
 
 export function startPrompt(players: Players, mode: PlayerMode, scoring: Scoring) {
-  if (mode !== 'duo') return '双手举高 1 秒，自动开跳'
+  if (mode !== 'duo') return t('Raise both hands for 1 second to start', '双手举高 1 秒，自动开跳')
   const [a, b] = players.map((p) => handsUp(p.body, scoring === 'relaxed'))
-  if (a !== b) return a ? 'P2 也请举高双手' : 'P1 也请举高双手'
-  return '一起举高双手 1 秒'
+  if (a !== b)
+    return a
+      ? t('P2, raise both hands', 'P2 也请举高双手')
+      : t('P1, raise both hands', 'P1 也请举高双手')
+  return t('Both raise your hands for 1 second', '一起举高双手 1 秒')
 }
 
 export function pairHint([a, b]: Players) {
-  if (!a.body && !b.body) return a.face || b.face ? '退后，让两人全身入镜' : '两人分站画面左右'
-  if (!a.body) return a.face ? 'P1 退后，露出肩和腰' : 'P1 请站到画面左侧'
-  if (!b.body) return b.face ? 'P2 退后，露出肩和腰' : 'P2 请站到画面右侧'
-  if (Math.abs(a.x! - b.x!) < 0.18) return '两人再分开一点'
+  if (!a.body && !b.body)
+    return a.face || b.face
+      ? t('Step back so both dancers are in view', '退后，让两人全身入镜')
+      : t('Stand side by side', '两人分站画面左右')
+  if (!a.body)
+    return a.face
+      ? t('P1, step back to show shoulders and hips', 'P1 退后，露出肩和腰')
+      : t('P1, stand on the left', 'P1 请站到画面左侧')
+  if (!b.body)
+    return b.face
+      ? t('P2, step back to show shoulders and hips', 'P2 退后，露出肩和腰')
+      : t('P2, stand on the right', 'P2 请站到画面右侧')
+  if (Math.abs(a.x! - b.x!) < 0.18) return t('Stand a little farther apart', '两人再分开一点')
   const first = guidance(a.body)
   const second = guidance(b.body)
   if (first === second) return first

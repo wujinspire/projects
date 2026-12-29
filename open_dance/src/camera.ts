@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { signalTimeoutMs } from './score'
 import type { PlayerMode, Players } from './score'
 
@@ -29,7 +30,13 @@ export function camera(
   photos?: () => boolean,
 ) {
   if (!navigator.mediaDevices?.getUserMedia || (capture && !window.OffscreenCanvas)) {
-    status('请用新版浏览器，通过 HTTPS 或 localhost 打开', true)
+    status(
+      t(
+        'Use a recent browser over HTTPS or localhost.',
+        '请用新版浏览器，通过 HTTPS 或 localhost 打开',
+      ),
+      true,
+    )
     return () => {}
   }
   let stopped = false
@@ -40,7 +47,13 @@ export function camera(
   let due = 0
   let waiting = true
   let timeout = 0
-  function watch(ms: number, message = '摄像头信号中断，请检查画面或重新连接') {
+  function watch(
+    ms: number,
+    message = t(
+      'Camera signal lost. Check the preview or reconnect.',
+      '摄像头信号中断，请检查画面或重新连接',
+    ),
+  ) {
     clearTimeout(timeout)
     timeout = window.setTimeout(() => {
       waiting = true
@@ -86,15 +99,17 @@ export function camera(
         if (worker !== detector) image.close()
         else detector.postMessage({ image, time, mode: current, photos: photos?.() }, [image])
       },
-      () => fail('无法读取摄像头，请重新连接'),
+      () =>
+        fail(t('Camera feed unavailable. Reconnect to try again.', '无法读取摄像头，请重新连接')),
     )
   }
   async function open(media: MediaStream) {
     stream = media
     if (stopped) return stop()
-    stream.getVideoTracks()[0].onended = () => fail('摄像头已断开，请重新连接')
+    stream.getVideoTracks()[0].onended = () =>
+      fail(t('Camera disconnected. Please reconnect.', '摄像头已断开，请重新连接'))
     video.srcObject = media
-    status('正在等待摄像头画面…')
+    status(t('Waiting for video…', '正在等待摄像头画面…'))
     watch(6000)
     await video.play()
     clearTimeout(timeout)
@@ -103,8 +118,18 @@ export function camera(
     startDetection(!navigator.maxTouchPoints)
   }
   function startDetection(gpu: boolean) {
-    status(gpu ? '正在加载动作识别…' : '正在加载动作识别（兼容模式）…')
-    watch(20_000, '动作识别加载较慢，可继续等待或重试')
+    status(
+      gpu
+        ? t('Loading motion tracking…', '正在加载动作识别…')
+        : t('Loading motion tracking in compatibility mode…', '正在加载动作识别（兼容模式）…'),
+    )
+    watch(
+      20_000,
+      t(
+        'Tracking is taking a while to load. Wait or try again.',
+        '动作识别加载较慢，可继续等待或重试',
+      ),
+    )
     const engine = new Worker(new URL('./camera.worker.ts', import.meta.url), { type: 'module' })
     worker = engine
     const retry = (message: string) => {
@@ -115,15 +140,44 @@ export function camera(
       waiting = true
       startDetection(false)
     }
-    engine.onerror = () => retry('识别引擎启动失败，请重试或更新浏览器')
+    engine.onerror = () =>
+      retry(
+        t(
+          'Tracking failed to start. Try again or update your browser.',
+          '识别引擎启动失败，请重试或更新浏览器',
+        ),
+      )
     engine.onmessage = ({ data }) => {
       if (engine !== worker) return
-      if (data.download) return detectionFailed(data.error)
-      if (data.error) return retry(data.error)
+      if (data.download) {
+        const name =
+          data.download === 'model' ? t('Pose model', '动作模型') : t('Tracking engine', '识别引擎')
+        const reason = data.status
+          ? 'HTTP ' + data.status
+          : t('check your connection', '请检查网络')
+        return detectionFailed(
+          t(
+            `${name} download failed (${reason}). Try again.`,
+            `${name}下载失败（${reason}），请重试`,
+          ),
+        )
+      }
+      if (data.error === 'tracking')
+        return retry(t('Tracking interrupted. Try again.', '动作识别中断，请重试'))
+      if (data.error)
+        return retry(
+          t(
+            'Motion tracking failed. Try again or update your browser.',
+            '动作识别启动失败，请重试或更新浏览器',
+          ),
+        )
       if (data === 'ready') {
-        status('正在识别动作…')
+        status(t('Looking for movement…', '正在识别动作…'))
         clearTimeout(timeout)
-        timeout = window.setTimeout(() => retry('首次识别超时，请重新连接'), 6000)
+        timeout = window.setTimeout(
+          () => retry(t('Tracking timed out. Please reconnect.', '首次识别超时，请重新连接')),
+          6000,
+        )
         tick()
         return
       }
@@ -138,7 +192,7 @@ export function camera(
     engine.postMessage({ gpu })
   }
 
-  status('请允许使用摄像头…')
+  status(t('Allow camera access to continue…', '请允许使用摄像头…'))
   navigator.mediaDevices
     .getUserMedia({
       audio: false,
@@ -150,6 +204,13 @@ export function camera(
       },
     })
     .then(open)
-    .catch(() => fail('无法打开摄像头，请检查权限或关闭占用它的应用'))
+    .catch(() =>
+      fail(
+        t(
+          'Can’t open the camera. Check permissions and close other apps using it.',
+          '无法打开摄像头，请检查权限或关闭占用它的应用',
+        ),
+      ),
+    )
   return stop
 }

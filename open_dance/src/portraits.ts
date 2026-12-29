@@ -1,5 +1,6 @@
 import { Partners, rememberMs } from './duo'
 import type { Candidate } from './duo'
+import { t } from './i18n'
 import { solo } from './score'
 import type { Frame, Mark, Players } from './score'
 
@@ -15,9 +16,9 @@ export function portraitNotice(photos: string[], privateOnly: boolean) {
   const missing = photos.indexOf('')
   if (missing >= 0) {
     const player = photos[1 - missing] ? 'P' + (missing + 1) + ' ' : ''
-    return player + '未拍到清晰头像'
+    return player + t('No clear photo captured', '未拍到清晰头像')
   }
-  return privateOnly ? '头像仅在手机显示' : ''
+  return privateOnly ? t('Photos shown only on your phone', '头像仅在手机显示') : ''
 }
 
 export function faceCropLimit(nose: Mark, neighbor: Mark, width: number, height: number) {

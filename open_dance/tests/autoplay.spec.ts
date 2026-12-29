@@ -33,7 +33,7 @@ async function watchTransition(page: Page) {
 test('Regular and K-pop shelves hide archived links and preserve the active playlist', async ({
   page,
 }) => {
-  await page.goto('/?song=11')
+  await page.goto('/cn?song=11')
   await expect(page.locator('h1')).toHaveText('Sunset Rush')
   await expect(page.getByLabel('自动连播')).toBeChecked()
   await button(page, '常规').click()
@@ -59,7 +59,7 @@ test('Phone starts and chains hands-free, with the private portrait kept on that
   browser,
 }) => {
   test.setTimeout(120000)
-  await page.goto('/')
+  await page.goto('/cn')
   await button(page, '开始跳舞').click()
   const qr = page.getByRole('link', { name: '打开手机端' })
   await expect(qr).toHaveAttribute('href', /#phone=[a-f0-9]{32}$/)
@@ -130,7 +130,7 @@ test('Gestures cannot interrupt a song, held final pose cannot restart, X then w
 }) => {
   test.setTimeout(90_000)
   await context.grantPermissions(['camera'])
-  await page.goto('/')
+  await page.goto('/cn')
   await page.evaluate(
     (poses) => {
       const canvas = document.createElement('canvas')

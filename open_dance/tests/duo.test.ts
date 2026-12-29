@@ -153,7 +153,7 @@ test('One body cannot trigger two-player mode, even if two faces are visible', (
   assert.equal(canJoin([a, b]), true)
   assert.equal(canJoin([a, face]), false)
   assert.equal(canJoin([face, face]), false)
-  assert.match(cameraHint([face, face], 'auto'), /两人请退后/)
+  assert.match(cameraHint([face, face], 'auto'), /Both step back/)
   assert.equal(canJoin([a, person(0.34)]), false)
   assert.match(pairHint([a, face]), /P2/)
   assert.match(pairHint([empty, b]), /P1/)
@@ -166,11 +166,11 @@ test('Automatic mode checks the second body before joining, manual mode gives po
   partial.leftArm[2].v = 0
   const right = person(0.73, partial)
   assert.equal(canJoin([left, right]), false)
-  assert.match(cameraHint([left, right], 'auto'), /分开站/)
-  assert.match(cameraHint([left, right], 'duo'), /P2.*左臂/)
+  assert.match(cameraHint([left, right], 'auto'), /Stand apart/)
+  assert.match(cameraHint([left, right], 'duo'), /P2.*left arm/)
   assert.equal(canJoin([left, { ...right, face: true }]), true)
-  assert.match(cameraHint([left, person(0.76)], 'auto'), /确认双人/)
-  assert.match(cameraHint([person(0.45), person(0.55)], 'duo'), /分开/)
+  assert.match(cameraHint([left, person(0.76)], 'auto'), /Checking for two/)
+  assert.match(cameraHint([person(0.45), person(0.55)], 'duo'), /farther apart/)
   assert.equal(cameraHint([left, empty], 'auto'), '')
   assert.equal(cameraHint([empty, left], 'solo'), '')
 })
@@ -280,7 +280,7 @@ test('The start prompt identifies which player still needs to raise both hands',
   const waiting = person(0.75)
   assert.match(startPrompt([up, waiting], 'duo', 'relaxed'), /P2/)
   assert.match(startPrompt([waiting, up], 'duo', 'relaxed'), /P1/)
-  assert.match(startPrompt([up, up], 'duo', 'relaxed'), /一起/)
+  assert.match(startPrompt([up, up], 'duo', 'relaxed'), /Both raise/)
   assert.doesNotMatch(startPrompt([up, waiting], 'solo', 'relaxed'), /P1|P2/)
 })
 
@@ -382,7 +382,7 @@ test('Visible arms can score without hips, but a face or hidden limbs cannot', (
   assert.equal(project(upper, 0.28, 0.8), null)
   const face = { ...empty, face: true, facing: true }
   assert.equal(canJoin([face, face]), false)
-  assert.match(pairHint([face, person(0.8)]), /P1 退后/)
+  assert.match(pairHint([face, person(0.8)]), /P1, step back/)
 })
 
 test('Both grading modes are symmetric across the full catalog, at different scales and offsets', () => {

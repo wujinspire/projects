@@ -6,9 +6,11 @@ import '@fontsource/space-grotesk/latin-700.css'
 import './style.css'
 import './duo.css'
 
+import { locale } from './i18n'
 import { Library } from './Library'
 import { Phone } from './vision'
 
+document.documentElement.lang = locale
 const root = createRoot(document.getElementById('root')!)
 
 function render() {

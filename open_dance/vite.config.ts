@@ -13,6 +13,7 @@ export default defineConfig({
   build: {
     copyPublicDir: false,
     rollupOptions: {
+      input: ['index.html', 'cn.html'],
       output: {
         manualChunks(id) {
           if (id.endsWith('/three/build/three.core.js')) return 'three-core'

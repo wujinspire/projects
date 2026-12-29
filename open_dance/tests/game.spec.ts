@@ -118,7 +118,7 @@ async function checkMirrorPosition(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/cn')
   await expect(button(page, '开始跳舞')).toBeVisible()
 })
 
@@ -272,13 +272,13 @@ test('Both scores and combos survive a slow music reconnect', async ({ page }) =
 
 test('A song link selects the right page and next follows the filtered list', async ({ page }) => {
   const hero = page.getByRole('heading', { level: 1 })
-  await page.goto('/?song=60')
+  await page.goto('/cn?song=60')
   await expect(hero).toHaveText('Supercharged')
   await expect(page.locator('.tile.selected')).toContainText('Supercharged')
   await page.getByRole('combobox', { name: '难度' }).selectOption('3')
   await expect(page.locator('.tile.selected')).toContainText('Supercharged')
   await button(page, '收藏').click()
-  await page.goto('/?song=3')
+  await page.goto('/cn?song=3')
   await button(page, '收藏').click()
   await button(page, '我的收藏').click()
   await expect(page.locator('.tile')).toHaveCount(2)
@@ -649,7 +649,7 @@ test('A face alone shows a mirror and permits starting before stepping back', as
 })
 
 test('A setup portrait survives leaving the frame and a zero-score round', async ({ page }) => {
-  await page.goto('/?song=52')
+  await page.goto('/cn?song=52')
   await mockCamera(page)
   await button(page, '开始跳舞').click()
   await button(page, /本机摄像头/).click()
@@ -964,7 +964,7 @@ test('Phone sends pose and pause commands to a separate display, then disconnect
     hasTouch: true,
     permissions: ['camera'],
   })
-  await phone.goto('/')
+  await phone.goto('/cn')
   await expect(button(phone, '开始跳舞')).toBeVisible()
   await phone.goto((await qr.getAttribute('href'))!)
   await mockTwoCameras(phone)

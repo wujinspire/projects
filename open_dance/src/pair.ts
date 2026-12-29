@@ -1,4 +1,5 @@
 import type { Capture } from './camera'
+import { t } from './i18n'
 import { empty } from './score'
 import type { PlayerMode, Scoring } from './score'
 
@@ -43,7 +44,10 @@ export function connect(
   })
   let rtt = 0
   let ping = 0
-  const timeout = window.setTimeout(() => close('配对已超时，请重新扫码'), 110_000)
+  const timeout = window.setTimeout(
+    () => close(t('Pairing timed out. Scan again.', '配对已超时，请重新扫码')),
+    110_000,
+  )
 
   function close(message = '') {
     if (signal.aborted) return
@@ -55,6 +59,8 @@ export function connect(
     pc.close()
     if (message) onStatus(message)
   }
+
+  window.addEventListener('pagehide', () => close(), { signal })
 
   function send(data: object) {
     if (channel.readyState !== 'open') return
@@ -85,9 +91,10 @@ export function connect(
     if (msg.action === 'preview-off') preview?.(null)
     if (msg.action) control?.(msg)
   }
-  channel.onclose = () => close('连接已断开，请重新扫码')
+  channel.onclose = () => close(t('Disconnected. Scan again.', '连接已断开，请重新扫码'))
   pc.onconnectionstatechange = () => {
-    if (['disconnected', 'failed'].includes(pc.connectionState)) close('网络中断，请重新扫码')
+    if (['disconnected', 'failed'].includes(pc.connectionState))
+      close(t('Connection lost. Scan again.', '网络中断，请重新扫码'))
   }
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -118,6 +125,13 @@ export function connect(
     if (role === 'offer') await read('answer')
   }
 
-  pair().catch(() => close('配对失败，请确认在同一 Wi-Fi 下重试'))
+  pair().catch(() =>
+    close(
+      t(
+        'Pairing failed. Join the same Wi-Fi and scan again.',
+        '配对失败，请确认在同一 Wi-Fi 下重试',
+      ),
+    ),
+  )
   return { send, sendPreview, close }
 }

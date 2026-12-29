@@ -1,5 +1,6 @@
 import { clamp, mid } from './dance'
 import type { Body, Cue, Limb, Point, Pose } from './dance'
+import { chinese, t } from './i18n'
 
 export type Mark = { x: number; y: number; visibility?: number }
 export type Frame = {
@@ -13,9 +14,11 @@ export type Frame = {
 export type Players = [Frame, Frame]
 export type PlayerMode = 'auto' | 'solo' | 'duo'
 export type Scoring = 'relaxed' | 'strict'
-export const scoringNames = { relaxed: '宽松', strict: '严格' }
+export const scoringNames = { relaxed: t('Relaxed', '宽松'), strict: t('Strict', '严格') }
 export const parts = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const
-export const labels = ['左臂', '右臂', '左腿', '右腿', '躯干']
+export const labels = chinese
+  ? ['左臂', '右臂', '左腿', '右腿', '躯干']
+  : ['Left arm', 'Right arm', 'Left leg', 'Right leg', 'Torso']
 export const weights = [30, 30, 15, 15, 10]
 export const empty: Frame = { body: null, face: false, facing: false }
 export const nobody: Players = [empty, empty]
@@ -139,15 +142,26 @@ export function reviewPose(body: Body, goal: Pose): Pose {
 }
 
 export function guidance(body: Body | null, face = false) {
-  if (!body) return face ? '退后，让肩膀和腰入镜' : '请站到镜头前，让全身入镜'
+  if (!body)
+    return face
+      ? t('Step back to show your shoulders and hips', '退后，让肩膀和腰入镜')
+      : t('Step into view from head to toe', '请站到镜头前，让全身入镜')
   const [left, right, leftLeg, rightLeg] = parts.map((key) => visible(body[key]))
   if (!leftLeg || !rightLeg) {
-    const feet = leftLeg ? '右脚' : rightLeg ? '左脚' : '双脚'
-    return '退后一点，让' + feet + '入镜'
+    const feet = leftLeg
+      ? t('your right foot', '右脚')
+      : rightLeg
+        ? t('your left foot', '左脚')
+        : t('both feet', '双脚')
+    return t('Step back to show ' + feet, '退后一点，让' + feet + '入镜')
   }
   if (!left || !right) {
-    const hands = left ? '右臂' : right ? '左臂' : '双臂'
-    return '让' + hands + '完整入镜'
+    const hands = left
+      ? t('your right arm', '右臂')
+      : right
+        ? t('your left arm', '左臂')
+        : t('both arms', '双臂')
+    return t('Keep ' + hands + ' in view', '让' + hands + '完整入镜')
   }
   return ''
 }
@@ -183,15 +197,22 @@ function detailHint(user: Body, goal: Body, part: number) {
   const side = part % 2
   const detail = (goal as Pose).details?.[side ? 'right' : 'left']
   if (!detail) return ''
+  const direction = side ? 'right' : 'left'
   if (part < 2) {
     const { hand, roll } = detail.glove
     if ((hand === 'palm' || hand === 'back') && (user.palms?.[side] ?? 0) * roll < 0)
-      return (side ? '右手' : '左手') + (roll > 0 ? '掌心向前' : '手背向前')
+      return t(
+        'Turn your ' + direction + ' palm ' + (roll > 0 ? 'forward' : 'back'),
+        (side ? '右手' : '左手') + (roll > 0 ? '掌心向前' : '手背向前'),
+      )
   } else {
     const { pitch } = detail.shoe
     const measured = user.toes?.[side] ?? 0
     if (Math.abs(pitch) > 0.32 && measured * Math.sign(pitch) < -0.1)
-      return (side ? '右脚' : '左脚') + (pitch > 0 ? '绷脚尖' : '勾脚尖')
+      return t(
+        (pitch > 0 ? 'Point your ' : 'Flex your ') + direction + ' foot',
+        (side ? '右脚' : '左脚') + (pitch > 0 ? '绷脚尖' : '勾脚尖'),
+      )
   }
   return ''
 }
@@ -219,23 +240,33 @@ export function compare(user: Body, goal: Body, scoring: Scoring = 'strict') {
 function adjustment(user: Body, goal: Body, index: number, relaxed: boolean) {
   if (index === 4) {
     const lean = angle(...torso(goal)) - angle(...torso(user))
-    return lean < 0 ? '身体向左倾一点' : '身体向右倾一点'
+    return lean < 0
+      ? t('Lean a little left', '身体向左倾一点')
+      : t('Lean a little right', '身体向右倾一点')
   }
   const limb = parts[index]
-  const label = labels[index]
-  if (!tracked(user[limb], dist(...torso(user)))) return '让' + label + '完整入镜'
+  const label = labels[index].toLowerCase()
+  if (!tracked(user[limb], dist(...torso(user))))
+    return t('Keep your ' + label + ' in view', '让' + label + '完整入镜')
   const detail = !relaxed && detailHint(user, goal, index)
   if (detail) return detail
   const [a, b] = directions(user[limb])
   const [c, d] = directions(goal[limb])
   const bend = gap(a, b) - gap(c, d)
-  if (bend > 0.45) return label + '再伸直一点'
-  if (bend < -0.45) return label + '再弯一点'
+  if (bend > 0.45) return t('Straighten your ' + label, label + '再伸直一点')
+  if (bend < -0.45) return t('Bend your ' + label, label + '再弯一点')
   const dx = Math.cos(c) + Math.cos(d) - Math.cos(a) - Math.cos(b)
   const dy = Math.sin(c) + Math.sin(d) - Math.sin(a) - Math.sin(b)
-  if (Math.hypot(dx, dy) < 0.2) return '调整' + label + '方向'
-  if (Math.abs(dy) >= Math.abs(dx)) return label + (dy < 0 ? '抬高一点' : '放低一点')
-  return label + (dx < 0 ? '往左一点' : '往右一点')
+  if (Math.hypot(dx, dy) < 0.2) return t('Adjust your ' + label, '调整' + label + '方向')
+  if (Math.abs(dy) >= Math.abs(dx))
+    return t(
+      (dy < 0 ? 'Raise your ' : 'Lower your ') + label,
+      label + (dy < 0 ? '抬高一点' : '放低一点'),
+    )
+  return t(
+    'Move your ' + label + (dx < 0 ? ' left' : ' right'),
+    label + (dx < 0 ? '往左一点' : '往右一点'),
+  )
 }
 
 function movement(previous: Body, user: Body, from: Body, to: Body) {
@@ -298,7 +329,9 @@ class Approach {
       this.narrowest = Math.min(this.narrowest, width)
       this.samples++
       if (this.samples >= 5 && this.narrowest > 0.42)
-        return spin ? '收臂转一圈再定格' : '肩膀和脚尖一起转向侧面'
+        return spin
+          ? t('Pull your arms in, spin once and freeze', '收臂转一圈再定格')
+          : t('Turn shoulders and toes together', '肩膀和脚尖一起转向侧面')
     } else if (visible(body.leftLeg) && visible(body.rightLeg)) {
       const low = Math.max(body.leftLeg[2].y, body.rightLeg[2].y)
       if (delta < -0.22) {
@@ -308,7 +341,9 @@ class Approach {
       if (delta >= -windowLimit && this.samples >= 3) {
         this.highest = Math.max(this.highest, (this.ground - low) / size)
         if (this.highest < (foot === 'jump' ? 0.14 : 0.07))
-          return foot === 'jump' ? '先屈膝，再双脚轻跳' : '左右换脚轻跳'
+          return foot === 'jump'
+            ? t('Bend your knees and hop gently', '先屈膝，再双脚轻跳')
+            : t('Hop from foot to foot', '左右换脚轻跳')
       }
     }
   }
@@ -366,8 +401,10 @@ export class Judge {
     if (this.best?.score === score && Math.abs(delta) >= Math.abs(this.best.delta)) return
     let hint = guidance(body)
     if (!hint && score < 90) {
-      if (motion < Math.min(rhythm, shape / 100)) hint = missingAction || '换个动作，跟上节奏'
-      else if (rhythm < shape / 100) hint = delta > 0 ? '再早一点' : '再慢一点'
+      if (motion < Math.min(rhythm, shape / 100))
+        hint = missingAction || t('Change moves on the beat', '换个动作，跟上节奏')
+      else if (rhythm < shape / 100)
+        hint = delta > 0 ? t('A little earlier', '再早一点') : t('A little later', '再慢一点')
       else {
         const losses = values.map((value, i) => (1 - value) * weights[i])
         const worst = Math.max(...losses)
@@ -402,7 +439,7 @@ export class Judge {
         delta: 0,
         rhythm: 0,
         motion: 0,
-        hint: '没有捕捉到动作',
+        hint: t('No movement detected', '没有捕捉到动作'),
       }
       if (this.bestBody) hit.pose = reviewPose(this.bestBody, this.cues[index].pose)
       this.hits.push(hit)

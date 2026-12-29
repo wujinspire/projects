@@ -10,7 +10,7 @@ export default defineConfig({
   testMatch:
     process.env.E2E_CATALOG === '1'
       ? '*.spec.ts'
-      : ['game.spec.ts', 'duo.spec.ts', 'autoplay.spec.ts'],
+      : ['game.spec.ts', 'duo.spec.ts', 'autoplay.spec.ts', 'language.spec.ts'],
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 15_000 },
