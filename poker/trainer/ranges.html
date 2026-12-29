@@ -175,6 +175,12 @@ td:last-child {color:var(--flat);font-weight:590}
   <summary>同一张翻牌，BTN 的下注率怎么变？</summary>
   <p>只把 BB 的 A7o、K9o、KJo 从再加注改为跟注。两边各自重算，BTN 都可以过牌或下注
   33%、50%、66%、100% 池。表里统计的是四档合计下注率。变化一列为新版减旧版的百分点。</p>
+  <p><strong>先看新增的牌有没有击中翻牌。</strong>
+  <a href="flops.html#b/Ks6h3d">K♠6♥3♦</a> 上，新进来的 30 组里有 18 组顶对，
+  BTN 下注率下降 16.1 个百分点。
+  <a href="flops.html#b/Qs6h3d">Q♠6♥3♦</a> 上，新增的 36 组全没配对，
+  BTN 下注率上升 17.3 个百分点。</p>
+  <p>这 63 张对照里，12 张下注率变化至少 10 个百分点。频率变化大，照搬旧策略的 EV 损失也可能很小。</p>
   <table>
     <thead><tr><th>翻牌</th><th>9.8%</th><th>7.1%</th><th>变化</th><th>EV 差</th></tr></thead>
     <tbody>
@@ -197,6 +203,62 @@ td:last-child {color:var(--flat);font-weight:590}
   </table>
   <p>EV 差以 BB 为单位，正数表示新版更高。固定新版双方底牌权重、BB 应对和所有后续打法，
   只把 BTN 第一次行动换回旧版逐手策略，比较平均 EV。它衡量这一次决策，微小差别可能来自求解误差。</p>
+  <details>
+    <summary>其余 48 张细类代表面</summary>
+    <table>
+      <thead><tr><th>翻牌</th><th>9.8%</th><th>7.1%</th><th>变化</th><th>EV 差</th></tr></thead>
+      <tbody>
+<tr><td><a href="flops.html#b/AsQs8h">A♠Q♠8♥</a></td><td>44.8%</td><td>46.4%</td><td>+1.5</td><td>+0.0000</td></tr>
+<tr><td><a href="flops.html#b/AsJh8d">A♠J♥8♦</a></td><td>39.1%</td><td>41.7%</td><td>+2.6</td><td>+0.0002</td></tr>
+<tr><td><a href="flops.html#b/AsQh7s">A♠Q♥7♠</a></td><td>43.0%</td><td>41.2%</td><td>-1.8</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/AsQh2d">A♠Q♥2♦</a></td><td>34.3%</td><td>35.6%</td><td>+1.3</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/As9h5s">A♠9♥5♠</a></td><td>23.6%</td><td>25.7%</td><td>+2.2</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/As8h4s">A♠8♥4♠</a></td><td>25.3%</td><td>29.3%</td><td>+4.0</td><td>-0.0001</td></tr>
+<tr><td><a href="flops.html#b/As6s4h">A♠6♠4♥</a></td><td>22.2%</td><td>25.6%</td><td>+3.4</td><td>-0.0002</td></tr>
+<tr><td><a href="flops.html#b/As7h4d">A♠7♥4♦</a></td><td>31.8%</td><td>29.1%</td><td>-2.6</td><td>+0.0000</td></tr>
+<tr><td><a href="flops.html#b/KsQhJh">K♠Q♥J♥</a></td><td>44.8%</td><td>44.9%</td><td>+0.1</td><td>+0.0006</td></tr>
+<tr><td><a href="flops.html#b/KsJh5s">K♠J♥5♠</a></td><td>50.4%</td><td>39.1%</td><td>-11.3</td><td>+0.0004</td></tr>
+<tr><td><a href="flops.html#b/Ks8s5h">K♠8♠5♥</a></td><td>55.8%</td><td>45.7%</td><td>-10.1</td><td>+0.0013</td></tr>
+<tr><td><a href="flops.html#b/KsJh5d">K♠J♥5♦</a></td><td>58.6%</td><td>39.6%</td><td>-19.0</td><td>+0.0011</td></tr>
+<tr><td><a href="flops.html#b/QsJh8s">Q♠J♥8♠</a></td><td>38.8%</td><td>42.4%</td><td>+3.6</td><td>+0.0002</td></tr>
+<tr><td><a href="flops.html#b/QsJh5s">Q♠J♥5♠</a></td><td>40.4%</td><td>42.4%</td><td>+2.1</td><td>+0.0005</td></tr>
+<tr><td><a href="flops.html#b/QsJh5d">Q♠J♥5♦</a></td><td>39.2%</td><td>42.0%</td><td>+2.8</td><td>+0.0000</td></tr>
+<tr><td><a href="flops.html#b/Qs8h4h">Q♠8♥4♥</a></td><td>40.7%</td><td>51.5%</td><td>+10.8</td><td>+0.0006</td></tr>
+<tr><td><a href="flops.html#b/Ks6s3h">K♠6♠3♥</a></td><td>57.1%</td><td>44.9%</td><td>-12.2</td><td>+0.0010</td></tr>
+<tr><td><a href="flops.html#b/Ks6h3d">K♠6♥3♦</a></td><td>78.9%</td><td>62.8%</td><td>-16.1</td><td>+0.0003</td></tr>
+<tr><td><a href="flops.html#b/Qs7s4h">Q♠7♠4♥</a></td><td>36.8%</td><td>44.6%</td><td>+7.8</td><td>-0.0001</td></tr>
+<tr><td><a href="flops.html#b/Qs6h3d">Q♠6♥3♦</a></td><td>43.2%</td><td>60.5%</td><td>+17.3</td><td>+0.0004</td></tr>
+<tr><td><a href="flops.html#b/JsTh9h">J♠T♥9♥</a></td><td>40.2%</td><td>41.5%</td><td>+1.4</td><td>+0.0002</td></tr>
+<tr><td><a href="flops.html#b/JsTh4h">J♠T♥4♥</a></td><td>41.7%</td><td>40.8%</td><td>-0.9</td><td>+0.0006</td></tr>
+<tr><td><a href="flops.html#b/JsTh4d">J♠T♥4♦</a></td><td>46.6%</td><td>40.0%</td><td>-6.7</td><td>+0.0007</td></tr>
+<tr><td><a href="flops.html#b/Js6s3h">J♠6♠3♥</a></td><td>40.9%</td><td>41.8%</td><td>+1.0</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/Js5h3d">J♠5♥3♦</a></td><td>47.3%</td><td>46.9%</td><td>-0.4</td><td>+0.0000</td></tr>
+<tr><td><a href="flops.html#b/Ts9h6h">T♠9♥6♥</a></td><td>39.5%</td><td>43.8%</td><td>+4.3</td><td>+0.0000</td></tr>
+<tr><td><a href="flops.html#b/Ts7s3h">T♠7♠3♥</a></td><td>45.7%</td><td>50.9%</td><td>+5.2</td><td>+0.0003</td></tr>
+<tr><td><a href="flops.html#b/Ts5h3s">T♠5♥3♠</a></td><td>45.3%</td><td>52.8%</td><td>+7.5</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/Ts6h3d">T♠6♥3♦</a></td><td>51.4%</td><td>61.0%</td><td>+9.6</td><td>+0.0006</td></tr>
+<tr><td><a href="flops.html#b/8s6h5h">8♠6♥5♥</a></td><td>38.8%</td><td>43.8%</td><td>+4.9</td><td>+0.0002</td></tr>
+<tr><td><a href="flops.html#b/8s6s4h">8♠6♠4♥</a></td><td>41.3%</td><td>47.5%</td><td>+6.2</td><td>+0.0002</td></tr>
+<tr><td><a href="flops.html#b/7s5h3s">7♠5♥3♠</a></td><td>38.5%</td><td>41.1%</td><td>+2.6</td><td>+0.0005</td></tr>
+<tr><td><a href="flops.html#b/5s4h2s">5♠4♥2♠</a></td><td>44.4%</td><td>49.3%</td><td>+4.9</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/9s7s2h">9♠7♠2♥</a></td><td>47.5%</td><td>46.8%</td><td>-0.8</td><td>+0.0010</td></tr>
+<tr><td><a href="flops.html#b/9s6s2h">9♠6♠2♥</a></td><td>45.4%</td><td>46.5%</td><td>+1.2</td><td>+0.0003</td></tr>
+<tr><td><a href="flops.html#b/8s4h3s">8♠4♥3♠</a></td><td>56.6%</td><td>65.4%</td><td>+8.8</td><td>+0.0004</td></tr>
+<tr><td><a href="flops.html#b/8s4h3d">8♠4♥3♦</a></td><td>66.5%</td><td>74.7%</td><td>+8.2</td><td>+0.0004</td></tr>
+<tr><td><a href="flops.html#b/JsThTd">J♠T♥T♦</a></td><td>62.8%</td><td>67.7%</td><td>+4.9</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/Qs5s5h">Q♠5♠5♥</a></td><td>39.7%</td><td>48.1%</td><td>+8.3</td><td>+0.0003</td></tr>
+<tr><td><a href="flops.html#b/Qs5h5d">Q♠5♥5♦</a></td><td>45.3%</td><td>51.3%</td><td>+6.0</td><td>-0.0001</td></tr>
+<tr><td><a href="flops.html#b/AsAh7s">A♠A♥7♠</a></td><td>63.6%</td><td>57.0%</td><td>-6.6</td><td>-0.0002</td></tr>
+<tr><td><a href="flops.html#b/QsQh5s">Q♠Q♥5♠</a></td><td>50.0%</td><td>62.8%</td><td>+12.9</td><td>+0.0013</td></tr>
+<tr><td><a href="flops.html#b/QsQh5d">Q♠Q♥5♦</a></td><td>62.2%</td><td>72.4%</td><td>+10.2</td><td>+0.0013</td></tr>
+<tr><td><a href="flops.html#b/7s7h4d">7♠7♥4♦</a></td><td>60.5%</td><td>54.1%</td><td>-6.4</td><td>+0.0009</td></tr>
+<tr><td><a href="flops.html#b/6s3s3h">6♠3♠3♥</a></td><td>53.3%</td><td>62.7%</td><td>+9.4</td><td>+0.0005</td></tr>
+<tr><td><a href="flops.html#b/6s3h3d">6♠3♥3♦</a></td><td>65.0%</td><td>74.1%</td><td>+9.1</td><td>+0.0006</td></tr>
+<tr><td><a href="flops.html#b/Ks7s2s">K♠7♠2♠</a></td><td>35.0%</td><td>30.0%</td><td>-5.0</td><td>+0.0004</td></tr>
+<tr><td><a href="flops.html#b/Ts7s4s">T♠7♠4♠</a></td><td>37.8%</td><td>40.8%</td><td>+3.0</td><td>+0.0002</td></tr>
+      </tbody>
+    </table>
+  </details>
   <p>第一张表先列 13 张主类代表面，末两张为单独对照。点牌面看 7.1% 版的五个动作。
   这张表只说明给定翻牌上的变化，不能用它推算整组。求解器的整体收敛差距最多为底池的
   0.065%。动作 EV 接近时，频率可能随迭代而变。</p>

@@ -5,6 +5,7 @@ import math
 from collections import Counter
 from itertools import chain, combinations
 from pathlib import Path
+from statistics import correlation, mean
 
 ROOT = Path(__file__).parent
 RANKS = "AKQJT98765432"
@@ -16,7 +17,7 @@ def hand(a: str, b: str) -> str:
     return a[0] + b[0] + suffix
 
 
-def card_counts() -> Counter:
+def card_counts() -> tuple[Counter, Counter]:
     """Count legal BTN opens and BB calls containing each subset of up to three cards."""
     html = (ROOT / "ranges.html").read_text()
     rows = json.loads(html.split("const hands = ", 1)[1].split("\nconst roles", 1)[0])
@@ -32,7 +33,7 @@ def card_counts() -> Counter:
     btn = [pair for pair, (a, _) in combos.items() if a == 0]
     assert len(btn) == 566 and Counter(v[1] for v in combos.values()) == {0: 94, 1: 464, 2: 768}
     actions = [0, 0, 0]
-    counts = Counter()
+    counts, added = Counter(), Counter()
     for a, b in btn:
         for (c, d), (_, action) in combos.items():
             if a in (c, d) or b in (c, d):
@@ -40,10 +41,13 @@ def card_counts() -> Counter:
             actions[action] += 1
             if action == 1:
                 cards = sorted((a, b, c, d))
+                extra = hand(c, d) in {"A7o", "K9o", "KJo"}
                 for k in (1, 2, 3):
                     counts.update(combinations(cards, k))
+                    if extra:
+                        added.update(combinations(cards, k))
     assert actions == [47_026, 239_156, 407_168]
-    return counts
+    return counts, added
 
 
 def profile(row: dict) -> None:
@@ -61,7 +65,7 @@ def profile(row: dict) -> None:
         assert n >= bet == fold + call + raise_
 
 
-def validate_tree(data: dict, counts: Counter) -> None:
+def validate_tree(data: dict, counts: tuple[Counter, Counter]) -> None:
     boards, groups, leaves = data["boards"], data["groups"], data["leaves"]
     assert (len(boards), len(groups), len(leaves)) == (1755, 13, 49)
     assert sum(d["n"] for d in boards.values()) == math.comb(52, 3)
@@ -69,9 +73,22 @@ def validate_tree(data: dict, counts: Counter) -> None:
     for b, d in boards.items():
         cards = sorted([b[:2], b[2:4], b[4:]])
         assert len(set(cards)) == 3 and all(card in DECK for card in cards)
-        feasible = 239_156 + sum(
-            (-1) ** k * sum(counts[t] for t in combinations(cards, k)) for k in (1, 2, 3)
-        )
+        feasible, extra = [
+            total + sum(
+                (-1) ** k * sum(c[t] for t in combinations(cards, k)) for k in (1, 2, 3)
+            )
+            for c, total in zip(counts, [239_156, 18_216])
+        ]
+        t = data["transfer"][b]
+        assert abs(t["share"] - extra / feasible) < 1e-8
+        assert 0 < t["equity"] < 1 and 0 < t["oldEq"] < 1
+        now = (1 - t["share"]) * (1 - t["oldEq"]) + t["share"] * t["equity"]
+        assert abs(now - d["bb"]["eq"]) < 1e-6
+        expected = [
+            sum(a + s not in cards and r + j not in cards and s != j for s in "shdc" for j in "shdc")
+            for a, r in ("A7", "K9", "KJ")
+        ]
+        assert expected == t["counts"]
         p = d["n"] * feasible / (239_156 * math.comb(48, 3))
         assert math.isclose(p, d["p"], abs_tol=5.1e-11)
         assert 0 <= d["group"] < len(leaves)
@@ -111,7 +128,7 @@ def validate_solutions(data: dict) -> None:
 def validate_drills(data: dict) -> None:
     bank = data["training"]
     groups, leaves = data["groups"], data["leaves"]
-    assert len(bank) and len(data["solutions"]) in (259, 357)
+    assert len(bank) == 87 and len(data["solutions"]) == 357
     assert set(q["rank"] for q in bank) == set(range(1, len(bank) + 1))
     assert len({(q["board"], q["hand"], q["size"]) for q in bank}) == len(bank)
     ranked = sorted(bank, key=lambda q: q["rank"])
@@ -179,18 +196,33 @@ def validate_drills(data: dict) -> None:
 
 
 def validate_controls(data: dict) -> None:
-    paired = data.get("paired", {})
-    if paired:
-        mids = {t["mid"] for t in data["leaves"] + data["groups"]}
-        targets = mids if len(data["solutions"]) == 357 else {g["mid"] for g in data["groups"]}
-        assert set(paired) == targets | {"Js6h4s", "QsQh6d"}
-        for b, item in paired.items():
-            assert b in data["solutions"]
-            assert 0 <= item["oldEq"] <= 1 and 0 <= item["oldBet"] <= 1
-            assert math.isfinite(item["ev"])
-    if len(data["solutions"]) == 259:
-        assert "confirm" not in data
-        return
+    paired = data["paired"]
+    mids = {t["mid"] for t in data["leaves"] + data["groups"]}
+    assert set(paired) == mids | {"Js6h4s", "QsQh6d"}
+    for b, item in paired.items():
+        assert b in data["solutions"]
+        assert abs(item["oldEq"] - data["transfer"][b]["oldEq"]) < 1e-6
+        assert 0 <= item["oldBet"] <= 1 and math.isfinite(item["ev"])
+    assert len(paired) == 63
+    questions = sorted(data["training"], key=lambda t: t["rank"])
+    assert len(questions) == len(data["stability"])
+    for q, t in zip(questions, data["stability"]):
+        assert all(q[k] == t[k] for k in ["rank", "board", "hand", "size"])
+        if t["state"] == "preflop":
+            h = t["hand"]
+            assert q["size"] and h[0] + h[2] in {"KJ", "K9", "A7"} and h[1] != h[3]
+            continue
+        if t["state"] == "rare":
+            assert q["size"]
+            continue
+        assert t["state"] == "checked" and t["branch"] >= 0.019999
+        assert abs(sum(t["mix"]) - 1) < 1.e-6 and t["best"] in t["good"]
+        assert t["bestWithin"] == (q["best"] in t["good"])
+        assert t["habitWithin"] == (q["mistake"] in t["good"])
+        assert set(t["common"]) == set(q["accept"]) & set(t["good"])
+        for key, pos in [("oldCostHabit", q["mistake"]), ("oldCostBest", q["best"])]:
+            assert abs(max(t["ev"]) - t["ev"][pos] - t[key]) < 2.e-6
+        assert abs(max(q["ev"]) - q["ev"][q["mistake"]] - t["newCostHabit"]) < 2.e-6
     audit = data["confirm"]
     assert len(set(audit["test"])) == len(audit["test"]) == 98
     assert set(audit["test"]) <= data["solutions"].keys()
@@ -226,15 +258,46 @@ def validate_controls(data: dict) -> None:
             assert len(values[method]) == 4 and all(0 <= x <= 1 for x in values[method])
 
 
+def validate_changes(data: dict) -> None:
+    exposed = data["transfer"]
+    assert exposed.keys() == data["boards"].keys()
+    kings = {b for b in exposed if "K" in b}
+    missed = {b for b in exposed if not set(b[::2]) & set("AKJ97")}
+    assert len(kings) == 379 and len(missed) == 400
+    assert all(exposed[b]["oldEq"] > data["boards"][b]["btn"]["eq"] for b in kings)
+    assert sum(exposed[b]["oldEq"] < data["boards"][b]["btn"]["eq"] for b in missed) == 386
+
+
+def validate_order(data: dict) -> None:
+    def midranks(values: list[float]) -> list[float]:
+        return [sum(t > v for t in values) + (values.count(v) + 1) / 2 for v in values]
+
+    audit = data["confirm"]
+    items = sorted(data["training"], key=lambda q: q["rank"])
+    cases = audit["repeats"]
+    scores = [sum(x["bb"] for x in t["matched"]) / audit["mass"] for t in cases]
+    rank = midranks(scores)
+    for key in ("score", "opportunity", "loss"):
+        stats = data["values"][key]
+        measure = midranks([q[key] for q in items])
+        top = sorted(range(len(items)), key=measure.__getitem__)[:10]
+        assert stats["overlap"] == sum(rank[i] <= 10 for i in top)
+        assert stats["twice"] == sum(cases[i]["times"] == 2 for i in top)
+        assert abs(stats["mean"] - mean(scores[i] for i in top)) < 1e-8
+        assert abs(stats["corr"] - correlation(rank, measure)) < 1e-8
+
+
 if __name__ == "__main__":
     payload = json.loads((ROOT / "flop-data.js").read_text().removeprefix("const STUDY = "))
     validate_tree(payload, card_counts())
     validate_solutions(payload)
     validate_drills(payload)
     validate_controls(payload)
+    validate_changes(payload)
+    validate_order(payload)
     print(
         "1,755 boards, 13 families, 49 groups,",
         len(payload["solutions"]), "solves,",
         len(payload["training"]), "drills,",
-        len(payload.get("paired", {})), "paired checks",
+        len(payload["paired"]), "paired checks",
     )

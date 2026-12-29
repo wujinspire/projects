@@ -553,7 +553,8 @@ function boardPage(code) {
           '可对照同类已求解牌面，具体频率不能直接照搬。')
   const near = !solutions[b] && d.nearest?
     '<div class="line"><span class="small">同类中权益分布最接近</span>'+boardLink(d.nearest)+'</div>':''
-  return layout+name+status+start+answer+peers(b)+near+players(d)+exactLinks(children(d.group),b)+
+  const change = solutions[b]?'':comparePreflop(b)
+  return layout+name+status+start+answer+change+peers(b)+near+players(d)+exactLinks(children(d.group),b)+
     '<div class="links">'+pill('l/'+d.group,'看同一细类')+
     pill('g/'+leaf.parent,'看主类')+pill('find/'+b[0]+b[2]+b[4],'换花色')+'</div>'
 }
@@ -661,6 +662,44 @@ function solved() {
   return title('过牌 / 33% / 50% / 66% / 满池')+'<h1>已求解牌面</h1>'+
     hint(solverKeys.length+' 张翻牌分别求解。点牌面看五个动作、BB 应对和弃牌权益。')+items
 }
+function compareChoices() {
+  const tests = STUDY.stability
+  if (!tests) return ''
+  const usable = tests.filter(t=>t.state==='checked' && !t.low.length)
+  const absent = tests.filter(t=>t.state==='preflop')
+  const rare = tests.length-usable.length-absent.length
+  const ok = usable.filter(t=>t.bestWithin).length
+  const same = usable.filter(t=>t.best===training.find(q=>q.rank===t.rank).best).length
+  const changed = usable.filter(t=>t.habitWithin).length
+  return '<section class="panel"><h2>范围改了，答案会变吗？</h2>'+
+    '<p>另按 BB 再加注 9.8% 重新求解相同的 61 张代表面和两张对照。'+
+    '在 '+training.length+' 题中，'+absent.length+' 题在旧版翻前会被 3-bet，'+
+    rare+' 题有相关尺度使用不到 2%，均不计入比较。</p>'+
+    '<p>其余 '+usable.length+' 题里，'+same+' 题两版最佳动作相同。另有 '+(ok-same)+
+    ' 题的新版最佳动作在旧版也可接受。新版要避免的动作有 '+changed+' 个在旧版落入容差。</p>'+
+    hint('只对比本手和同一行动路线。容差按各版收敛差距计算，两版的混合频率仍可能很不同。')+
+    '<a href="ranges.html#paired">查看同面范围对照 ›</a></section>'
+}
+function checkOrder() {
+  const scores = STUDY.values
+  if (!scores) return ''
+  const modes = [['score','机会 × 损失'],['opportunity','只看机会'],['loss','只看损失']]
+  const rows = modes.map(([key,label])=>{
+    const v = scores[key]
+    return '<tr><td>'+label+'</td><td>'+v.corr.toFixed(3)+'</td><td>'+
+      v.overlap+'/10</td><td>'+v.mean.toFixed(2)+'</td></tr>'
+  }).join('')
+  return '<section class="panel"><h2>价值榜能挑出值得练的题吗？</h2>'+
+    '<p>在相同的 87 道题里，分别按三种规则排序。用 98 张新面重估相同错法的代价，'+
+    '看原来的次序和新结果有多接近。</p>'+
+    '<table><thead><tr><th>排序依据</th><th>秩相关</th><th>前十重合</th>'+
+    '<th>平均代价</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<p>价值榜前十有 '+scores.score.twice+' 道在两张新面都重现。前十中有 '+
+    scores.score.overlap+' 道在复算代价里仍排前十。适合确定先练哪一批，具体名次会波动。</p>'+
+    hint('用 Spearman 相关比较整个排序，越接近 1 越一致。最后一列是各自选的前十题在新面上'+
+      '每题的平均代价，单位为 BB / 万次进入检验范围。题目原先已按综合价值筛选，'+
+      '每个细类只增加两张检验面。')+'</section>'
+}
 function checkNewFlops() {
   const hold = STUDY.confirm
   if (!hold) return ''
@@ -683,14 +722,24 @@ function checkNewFlops() {
 }
 function comparePreflop(b) {
   const t = STUDY.paired?.[b]
-  if (!t) return ''
+  const x = STUDY.transfer?.[b]
+  if (!x) return ''
+  const [ace,king,jack] = x.counts
+  const source = '<p>BB 把 A7o、K9o、KJo 从再加注改成跟注。扣掉翻牌后，分别剩 '+
+    ace+'、'+king+'、'+jack+' 组，共 '+sum(x.counts)+' 组。再扣除与 BTN 底牌冲突的组合，'+
+    '它们占新版 BB 跟注范围的 '+pct(x.share,2)+'，平均摊牌权益为 '+pct(x.equity)+'。</p>'
+  const title = 'BB 少做 3-bet 有多大影响？'
+  if (!t) {
+    return fold(title,source+'<p>BTN 的范围权益从 '+pct(x.oldEq,2)+' 变为 '+
+      pct(boards[b].btn.eq,2)+'。这张牌面只对比了两版的摊牌权益。</p>')
+  }
   const info = solutions[b]
   const diff = info.bet-t.oldBet
   const body = '<table><thead><tr><th>BB 再加注</th><th>BTN 权益</th><th>BTN 下注</th></tr></thead>'+
     '<tbody><tr><td>9.8%</td><td>'+pct(t.oldEq)+'</td><td>'+pct(t.oldBet)+'</td></tr>'+
     '<tr><td>7.1%</td><td>'+pct(boards[b].btn.eq)+'</td><td>'+pct(info.bet)+'</td></tr></tbody></table>'
-  return fold('BB 少做 3-bet 有多大影响？',body+
-    '<p>将 BB 的 A7o、K9o、KJo 改为跟注，BTN 总下注率变化 '+sign(diff)+' 个百分点。'+
+  return fold(title,body+source+
+    '<p>BTN 总下注率变化 '+sign(diff)+' 个百分点。'+
     '按新版底牌权重、BB 回应和后续策略，只对比 BTN 首次决策，新版减旧版为 '+
     (t.ev>=0?'+':'')+t.ev.toFixed(4)+' BB。</p>'+
     hint('不同范围各自求解。EV 差很小时，需考虑求解误差。')+
@@ -765,7 +814,7 @@ function methods() {
     '<p>共 70,939 次 BB 面对开池，其中 12,681 次到达 BB 过牌、轮到 BTN。'+
     '收紧到六人桌、开池 2.5 BB、有效 80–120 BB 后，分别只剩 123 和 17 次。'+
     '历史样本只用来描述当时的动作。无法从未展示的底牌反推诈唬比例或当前玩家池倾向。</p></section>'+
-    validation()+checkNewFlops()+population(total)
+    validation()+checkNewFlops()+checkOrder()+compareChoices()+population(total)
 }
 const progressKey = 'btn-bb-71-flop-v1'
 const questionId = q => q.board+q.hand+'-'+q.size
@@ -854,7 +903,7 @@ function explanation(q) {
   const chosen = response(q)
   const lost = q.ev[q.best]-q.ev[chosen]
   const penalty = q.ev[q.best]-q.ev[q.mistake]
-  const heading = chosen===q.best?'最优动作':passed(q)?'EV 接近，算答对':'这次少了 '+lost.toFixed(2)+' BB'
+  const heading = chosen===q.best?'拿到最高 EV':passed(q)?'EV 接近，算答对':'这次少了 '+lost.toFixed(2)+' BB'
   const lesson = q.size || q.accept.length===1?'':q.mistake===0?'重点是别过牌。':
     q.error==='下注过大'?'缩小尺度。':q.error==='下注过小'?'加大尺度。':''
   const result = lesson+action(q,q.best)+'比'+action(q,q.mistake)+'高 '+penalty.toFixed(2)+' BB。'
@@ -885,6 +934,25 @@ function explanation(q) {
   return '<section class="comment" aria-live="polite">'+head+
     '<p><b>'+describeHand(q)+'</b>。'+result+note+'</p>'+ok+'</section>'
 }
+function otherRange(q) {
+  const t = STUDY.stability?.[q.rank-1]
+  if (!t) return ''
+  const title = 'BB 改回 9.8% 再加注会怎样？'
+  if (t.state==='preflop')
+    return fold(title,'<p>旧版 BB 拿这手牌会在翻前加到 13 BB，走不到本题的跟注底池。</p>')
+  if (t.state==='rare')
+    return fold(title,'<p>旧版 BTN 很少选择这个下注尺度。到达率不足 2%，省略回应比较。</p>')
+  const note = q.best===t.best?'两版的最高 EV 动作相同。':
+    t.bestWithin?'两版最高 EV 动作不同，新版的选择在旧版也可接受。':
+    '本版最佳动作在旧版比最高 EV 低 '+pay(t.oldCostBest)+' BB。'
+  const changed = t.habitWithin?'旧版选'+action(q,q.mistake)+'也算对。':''
+  const low = t.low.length ? '旧版有相关下注尺度使用不到 2%，低频分支应谨慎解读。':''
+  const body = '<table><thead><tr><th>BB 再加注</th><th>最优动作</th><th>照搬损失</th></tr></thead>'+
+    '<tbody><tr><td>9.8%</td><td>'+action(q,t.best)+'</td><td>'+pay(t.oldCostHabit)+'</td></tr>'+
+    '<tr><td>7.1%</td><td>'+action(q,q.best)+'</td><td>'+pay(t.newCostHabit)+'</td></tr></tbody></table>'
+  return fold(title,body+hint('固定本手与行动路线。两行都看选择'+action(q,q.mistake)+
+    '比各自最优动作少多少 BB。'+note+changed+low))
+}
 function evidence(q) {
   const compare = q.contrast?
     '<div class="trial">'+cards(q.contrast.hand,true)+'<p>同面换成这手，'+action(q,q.mistake)+
@@ -912,8 +980,9 @@ function evidence(q) {
     '<p>这两张未参与打分。同一错法在其中 '+extra.times+' 张出现。</p>'+
     extra.matched.map(t=>'<div class="line">'+boardLink(t.flop)+
       '<span>'+(t.count?t.count+' 个组合符合条件':'未找到符合条件的组合')+'</span></div>').join('')+
-    hint('只改变翻牌。保持位置、同类牌和错法一致，BB 还需面对相同尺度。'+
-      '每张牌面是否重现按全部同类组合判断。')):''
+    hint('保持位置、同类牌和错法一致，BB 还需面对相同尺度。底牌可以不同。'+
+      (extra.times?'每张牌面是否重现按全部同类组合判断。':
+       '两张都没重现，先把结论限于本手，不要套用到整个细类。'))):''
   return compare+fold('为什么容易选错','<p>'+habit+'本手使用该动作的频率为 '+pct(q.mix[q.mistake])+
     '。</p>'+odds+hint(detail)+hint(text)+hint('绿色选项与最高 EV 的差不超过 '+pay(q.tol)+' BB。'+
     '该容差用于练习判分，不能保证每手的求解误差均在此内。'))+
@@ -921,7 +990,7 @@ function evidence(q) {
     hint('每次拿掉一张抽样面，固定错法重新估值，在 '+q.scoreLow.toFixed(3)+' 到 '+
       q.scoreHigh.toFixed(3)+' BB 之间。')+hint('这是假设照搬同一种打法的代价。'+
     '它没有测量你或当下玩家实际犯错的频率。'))+
-    check+'<div class="links">'+pill('b/'+q.board,'看本面策略')+pill('l/'+q.group,data.label)+'</div>'
+    otherRange(q)+check+'<div class="links">'+pill('b/'+q.board,'看本面策略')+pill('l/'+q.group,data.label)+'</div>'
 }
 function practice(which) {
   if (!training.length) return atlas()
