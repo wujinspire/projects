@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101412">
+<title>BTN 对 BB · 翻前范围</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#101412;--line:#ffffff1c;--paper:#171e1b;--ink:#f0f4ef;--muted:#acbab3;
+  --press:#f4ac91;--flat:#76ddba;--pass:#37443f;--gold:#f2cf8d;
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;
+}
+* {box-sizing:border-box}
+body {margin:0}
+main {width:min(1160px,94%);margin:0 auto;padding:24px 0 40px}
+header,aside,.stat,.lead,.result,.compare,nav {display:flex;align-items:center;gap:10px}
+header,aside {justify-content:space-between}
+nav {gap:18px}
+a {color:var(--gold);text-underline-offset:4px;text-decoration:none}
+a:hover {text-decoration:underline}
+h1,h2,p {margin:0}
+h1 {font-size:clamp(23px,3vw,33px);font-weight:680;line-height:1.2}
+header p {color:var(--muted);margin-top:6px}
+.lead {justify-content:space-between}
+h2 {font-size:21px;font-weight:640}
+small,.sub {font-size:13px;color:var(--muted)}
+section {border:1px solid var(--line);border-radius:20px;background:var(--paper);padding:19px}
+.cards {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}
+.stat {margin:13px 0 14px;justify-content:space-between;gap:7px}
+.stat div {flex:1;font-size:14px;white-space:nowrap}
+.stat b {font-size:22px;line-height:1.25;margin-left:5px;font-weight:600}
+.stat div:last-child {flex:0}
+.stat div:first-child {color:var(--press)}
+.stat div:nth-child(2):not(:last-child) {color:var(--flat)}
+.stat div:last-child {color:#bdc9c4}
+.stat span::before {content:"";display:inline-block;width:9px;height:9px;border-radius:2px;
+  background:currentColor;margin-right:6px;vertical-align:1px}
+.stat div:last-child span::before {background:#65736e}
+.grid {display:grid;gap:2px;grid-template-columns:repeat(13,minmax(0,1fr))}
+button {color:inherit;border:none;font:inherit;cursor:pointer;padding:0;touch-action:manipulation}
+.grid button {
+  border-radius:4px;aspect-ratio:1.17;background:var(--pass);color:#bac5c0;
+  font:560 clamp(11px,1.22vw,15px) -apple-system,sans-serif;letter-spacing:-.03em;
+}
+.grid .raise {background:var(--press);color:#271a16}
+.grid .call {background:var(--flat);color:#092e23}
+button:focus-visible,a:focus-visible {outline:2px solid var(--gold);outline-offset:3px;z-index:1}
+.grid [aria-pressed=true] {box-shadow:inset 0 0 0 2px #101412,0 0 0 1.5px white;z-index:1}
+.result {margin-top:14px;border-top:1px solid var(--line);padding-top:12px;flex-wrap:wrap;
+  font-size:15px;line-height:1.4;gap:5px 10px}
+.result strong {color:var(--gold);font-size:19px}
+.compare {font-size:13px;color:var(--muted);margin-left:auto;gap:6px}
+.summary {color:var(--muted);line-height:1.75;margin:0 0 14px}
+.summary b {color:var(--ink);font-weight:550}
+aside small {max-width:70ch}
+details {border-top:1px solid var(--line);padding:15px 0;margin-top:14px}
+summary {color:var(--gold);cursor:pointer}
+details p {color:var(--muted);margin-top:10px}
+@media(max-width:940px) {
+  main {width:min(590px,95%);padding:18px 0 35px}
+  .cards {grid-template-columns:1fr;gap:12px;margin:13px 0}
+  .grid button {font-size:clamp(10.5px,3vw,15px);aspect-ratio:1.06}
+  .stat {justify-content:flex-start;gap:8px}
+  .stat b {font-size:clamp(16px,4.7vw,22px);margin-left:3px}
+  section {padding:14px}
+  aside {flex-wrap:wrap}
+}
+@media(max-width:565px) {
+  main {width:100%;padding:15px 0 25px}
+  header,aside,.summary,details {margin-left:14px;margin-right:14px}
+  header p,nav {font-size:12px}
+  h2 {font-size:18px}
+  .stat {margin:10px 0 11px;gap:4px}
+  .stat div {font-size:12px}
+  .stat span::before {margin-right:3px;width:7px;height:7px}
+  section {padding:13px 10px;border-left:0;border-right:0;border-radius:0}
+  .grid {gap:1.5px}
+  .grid button {border-radius:3px}
+  .result {margin-top:12px;padding-top:8px;gap:2px 6px}
+  .result strong {font-size:17px}
+  .compare {width:100%;font-size:12px}
+  nav {gap:10px}
+  .summary {font-size:14px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>BTN 对 BB · 翻前范围</h1><p>NL50　6 人桌　100 BB　无前注</p></div>
+  <nav><a href="index.html">练习题</a></nav>
+</header>
+<div class="cards">
+  <section id="btn">
+    <div class="lead"><h2>BTN 开到 2.5 BB</h2><small>前面全弃</small></div>
+    <div class="stat"></div><div class="grid"></div><div class="result" aria-live="polite"></div>
+  </section>
+  <section id="bb">
+    <div class="lead"><h2>BB 面对 2.5 BB</h2><small>SB 弃牌 · 3-bet 到 13 BB</small></div>
+    <div class="stat"></div><div class="grid"></div><div class="result" aria-live="polite"></div>
+  </section>
+</div>
+<p class="summary"><b>点一格看同一手牌在两边怎么打。</b>上三角 s 为同花，下三角 o 为不同花。
+翻牌研究只用BTN 开池的 566 组和BB 跟注的 428 组，底池 5.5 BB。</p>
+<aside><small>每格一个动作。按 1,326 个起手组合加权。百分比为这套练习设定，边界牌的 EV 未另行求解。</small>
+<a href="https://blog.gtowizard.com/poker-strategies-tournaments-vs-cash-games/" rel="noreferrer">GTO Wizard 参考图 ↗</a></aside>
+<details>
+  <summary>哪些牌改成了跟注？</summary>
+  <p>参考图里，BTN 开池 42.0%。这里把每格过半的开池频率取成纯开，其余弃牌。
+  例如 22、A3o、K8o、T8o 都开，K7o、J8o 和 98o 都弃。</p>
+  <p>BB 的参考值为 3-bet 13.9%、跟注 25.8%、弃牌 60.3%。
+  这里保留 TT+、AJs+、AQo+、KQs，以及 A5s、A4s、KTs、T9s、65s、54s、A7o、KJo 和 K9o 纯加注。
+  99、88、KQo、QJo、QTo、JTs 等都只跟注。</p>
+  <p>把防守频率约 40% 以上的牌保留下来，包括 Q9o、J9o、A4o、63s 和 52s。
+  为了便于记忆，额外纳入 A6o，把非同花 A 的防守下限连到 A4o。A6o 在原图约 88% 弃牌，
+  是这版主动放宽的边界。不能据此推断跟注更赚钱。</p>
+  <p>参考频率按官方图中各动作色块的宽度估读，边界色块读数存在像素误差。
+  训练范围对每个花色一视同仁。对子、同花、不同花分别占 6、4、12 组。</p>
+</details>
+</main>
+<script>
+const hands = [["AA",[0,100,0,0],[0,100,0,0]],
+["AKs",[0,100,0,0],[0,100,0,0]],
+["AQs",[0,100,0,0],[0,100,0,0]],
+["AJs",[0,100,0,0],[0,100,0,0]],
+["ATs",[0,100,0,0],[1,1,99,0]],
+["A9s",[0,100,0,0],[1,0,100,0]],
+["A8s",[0,100,0,0],[1,0,100,0]],
+["A7s",[0,100,0,0],[1,0,100,0]],
+["A6s",[0,100,0,0],[1,0,100,0]],
+["A5s",[0,100,0,0],[0,100,0,0]],
+["A4s",[0,100,0,0],[0,38,62,0]],
+["A3s",[0,100,0,0],[1,6,94,0]],
+["A2s",[0,100,0,0],[1,10,90,0]],
+["AKo",[0,100,0,0],[0,100,0,0]],
+["KK",[0,100,0,0],[0,100,0,0]],
+["KQs",[0,100,0,0],[0,100,0,0]],
+["KJs",[0,100,0,0],[1,6,94,0]],
+["KTs",[0,100,0,0],[0,44,56,0]],
+["K9s",[0,100,0,0],[1,0,100,0]],
+["K8s",[0,100,0,0],[1,0,100,0]],
+["K7s",[0,100,0,0],[1,22,78,0]],
+["K6s",[0,100,0,0],[1,15,85,0]],
+["K5s",[0,100,0,0],[1,13,87,0]],
+["K4s",[0,100,0,0],[1,3,97,0]],
+["K3s",[0,100,0,0],[1,22,78,0]],
+["K2s",[0,100,0,0],[1,22,78,0]],
+["AQo",[0,100,0,0],[0,83,17,0]],
+["KQo",[0,100,0,0],[1,28,72,0]],
+["QQ",[0,100,0,0],[0,100,0,0]],
+["QJs",[0,100,0,0],[1,0,100,0]],
+["QTs",[0,100,0,0],[1,0,100,0]],
+["Q9s",[0,100,0,0],[1,0,100,0]],
+["Q8s",[0,100,0,0],[1,16,84,0]],
+["Q7s",[0,100,0,0],[1,19,81,0]],
+["Q6s",[0,100,0,0],[1,12,88,0]],
+["Q5s",[0,100,0,0],[1,5,95,0]],
+["Q4s",[0,100,0,0],[1,30,70,0]],
+["Q3s",[0,100,0,0],[1,44,56,0]],
+["Q2s",[0,90,0,10],[1,49,51,0]],
+["AJo",[0,100,0,0],[1,17,83,0]],
+["KJo",[0,100,0,0],[0,49,51,0]],
+["QJo",[0,100,0,0],[1,41,59,0]],
+["JJ",[0,100,0,0],[0,100,0,0]],
+["JTs",[0,100,0,0],[1,43,57,0]],
+["J9s",[0,100,0,0],[1,16,84,0]],
+["J8s",[0,100,0,0],[1,12,88,0]],
+["J7s",[0,100,0,0],[1,33,67,0]],
+["J6s",[0,100,0,0],[1,50,50,0]],
+["J5s",[0,100,0,0],[1,38,62,0]],
+["J4s",[0,71,0,29],[1,39,56,5]],
+["J3s",[2,0,0,100],[2,0,6,94]],
+["J2s",[2,0,0,100],[2,0,0,100]],
+["ATo",[0,100,0,0],[1,34,66,0]],
+["KTo",[0,100,0,0],[1,43,57,0]],
+["QTo",[0,100,0,0],[1,45,55,0]],
+["JTo",[0,100,0,0],[1,26,74,0]],
+["TT",[0,100,0,0],[0,100,0,0]],
+["T9s",[0,100,0,0],[0,61,39,0]],
+["T8s",[0,100,0,0],[1,11,89,0]],
+["T7s",[0,100,0,0],[1,9,91,0]],
+["T6s",[0,100,0,0],[1,43,57,0]],
+["T5s",[2,0,0,100],[2,0,0,100]],
+["T4s",[2,0,0,100],[2,0,0,100]],
+["T3s",[2,0,0,100],[2,0,0,100]],
+["T2s",[2,0,0,100],[2,0,0,100]],
+["A9o",[0,100,0,0],[1,17,83,0]],
+["K9o",[0,100,0,0],[0,53,47,0]],
+["Q9o",[0,100,0,0],[1,17,32,51]],
+["J9o",[0,100,0,0],[1,17,37,46]],
+["T9o",[0,100,0,0],[1,22,71,7]],
+["99",[0,100,0,0],[1,40,60,0]],
+["98s",[0,100,0,0],[1,29,71,0]],
+["97s",[0,100,0,0],[1,7,93,0]],
+["96s",[0,100,0,0],[1,0,100,0]],
+["95s",[2,0,0,100],[2,0,0,100]],
+["94s",[2,0,0,100],[2,0,0,100]],
+["93s",[2,0,0,100],[2,0,0,100]],
+["92s",[2,0,0,100],[2,0,0,100]],
+["A8o",[0,100,0,0],[1,31,69,0]],
+["K8o",[0,71,0,29],[2,12,0,88]],
+["Q8o",[2,3,0,97],[2,0,0,100]],
+["J8o",[2,17,0,83],[2,0,0,100]],
+["T8o",[0,70,0,30],[2,0,0,100]],
+["98o",[2,5,0,95],[2,0,0,100]],
+["88",[0,100,0,0],[1,15,85,0]],
+["87s",[0,100,0,0],[1,18,82,0]],
+["86s",[0,100,0,0],[1,11,89,0]],
+["85s",[2,0,0,100],[1,0,100,0]],
+["84s",[2,0,0,100],[2,0,0,100]],
+["83s",[2,0,0,100],[2,0,0,100]],
+["82s",[2,0,0,100],[2,0,0,100]],
+["A7o",[0,100,0,0],[0,54,46,0]],
+["K7o",[2,26,0,74],[2,0,0,100]],
+["Q7o",[2,0,0,100],[2,0,0,100]],
+["J7o",[2,0,0,100],[2,0,0,100]],
+["T7o",[2,0,0,100],[2,0,0,100]],
+["97o",[2,0,0,100],[2,0,0,100]],
+["87o",[2,0,0,100],[2,0,0,100]],
+["77",[0,100,0,0],[1,6,94,0]],
+["76s",[0,100,0,0],[1,29,71,0]],
+["75s",[0,85,0,15],[1,4,96,0]],
+["74s",[2,0,0,100],[1,0,84,16]],
+["73s",[2,0,0,100],[2,0,0,100]],
+["72s",[2,0,0,100],[2,0,0,100]],
+["A6o",[0,100,0,0],[1,12,0,88]],
+["K6o",[2,0,0,100],[2,0,0,100]],
+["Q6o",[2,0,0,100],[2,0,0,100]],
+["J6o",[2,0,0,100],[2,0,0,100]],
+["T6o",[2,0,0,100],[2,0,0,100]],
+["96o",[2,0,0,100],[2,0,0,100]],
+["86o",[2,0,0,100],[2,0,0,100]],
+["76o",[2,0,0,100],[2,0,0,100]],
+["66",[0,100,0,0],[1,4,96,0]],
+["65s",[0,100,0,0],[0,32,68,0]],
+["64s",[2,0,0,100],[1,0,100,0]],
+["63s",[2,0,0,100],[1,0,43,57]],
+["62s",[2,0,0,100],[2,0,0,100]],
+["A5o",[0,100,0,0],[1,39,61,0]],
+["K5o",[2,0,0,100],[2,0,0,100]],
+["Q5o",[2,0,0,100],[2,0,0,100]],
+["J5o",[2,0,0,100],[2,0,0,100]],
+["T5o",[2,0,0,100],[2,0,0,100]],
+["95o",[2,0,0,100],[2,0,0,100]],
+["85o",[2,0,0,100],[2,0,0,100]],
+["75o",[2,0,0,100],[2,0,0,100]],
+["65o",[2,0,0,100],[2,0,0,100]],
+["55",[0,100,0,0],[1,8,92,0]],
+["54s",[0,68,0,32],[0,40,60,0]],
+["53s",[2,0,0,100],[1,0,100,0]],
+["52s",[2,0,0,100],[1,0,60,40]],
+["A4o",[0,100,0,0],[1,33,10,57]],
+["K4o",[2,0,0,100],[2,0,0,100]],
+["Q4o",[2,0,0,100],[2,0,0,100]],
+["J4o",[2,0,0,100],[2,0,0,100]],
+["T4o",[2,0,0,100],[2,0,0,100]],
+["94o",[2,0,0,100],[2,0,0,100]],
+["84o",[2,0,0,100],[2,0,0,100]],
+["74o",[2,0,0,100],[2,0,0,100]],
+["64o",[2,0,0,100],[2,0,0,100]],
+["54o",[2,0,0,100],[2,0,0,100]],
+["44",[0,100,0,0],[1,0,100,0]],
+["43s",[2,0,0,100],[1,0,100,0]],
+["42s",[2,0,0,100],[2,0,11,89]],
+["A3o",[0,76,0,24],[2,7,0,93]],
+["K3o",[2,0,0,100],[2,0,0,100]],
+["Q3o",[2,0,0,100],[2,0,0,100]],
+["J3o",[2,0,0,100],[2,0,0,100]],
+["T3o",[2,0,0,100],[2,0,0,100]],
+["93o",[2,0,0,100],[2,0,0,100]],
+["83o",[2,0,0,100],[2,0,0,100]],
+["73o",[2,0,0,100],[2,0,0,100]],
+["63o",[2,0,0,100],[2,0,0,100]],
+["53o",[2,0,0,100],[2,0,0,100]],
+["43o",[2,0,0,100],[2,0,0,100]],
+["33",[0,100,0,0],[1,0,100,0]],
+["32s",[2,0,0,100],[2,0,0,100]],
+["A2o",[2,0,0,100],[2,0,0,100]],
+["K2o",[2,0,0,100],[2,0,0,100]],
+["Q2o",[2,0,0,100],[2,0,0,100]],
+["J2o",[2,0,0,100],[2,0,0,100]],
+["T2o",[2,0,0,100],[2,0,0,100]],
+["92o",[2,0,0,100],[2,0,0,100]],
+["82o",[2,0,0,100],[2,0,0,100]],
+["72o",[2,0,0,100],[2,0,0,100]],
+["62o",[2,0,0,100],[2,0,0,100]],
+["52o",[2,0,0,100],[2,0,0,100]],
+["42o",[2,0,0,100],[2,0,0,100]],
+["32o",[2,0,0,100],[2,0,0,100]],
+["22",[0,66,0,34],[1,0,100,0]]]
+const roles = [
+  {id:'btn', labels:['开池','跟注','弃牌']},
+  {id:'bb', labels:['3-bet','跟注','弃牌']}
+]
+const types = ['raise','call','fold']
+function count(hand) {return hand.length===2 ? 6 : hand[2]==='s' ? 4 : 12}
+const panels = roles.map(({id,labels},i) => {
+  const panel = document.getElementById(id)
+  const grid = panel.querySelector('.grid')
+  const sums = [0,0,0]
+  const cells = hands.map(([name,...rows],index) => {
+    const action = rows[i][0]
+    const button = document.createElement('button')
+    button.textContent = name
+    button.className = types[action]
+    button.setAttribute('aria-label',id.toUpperCase()+' '+name+' '+labels[action])
+    button.onclick = () => select(index)
+    grid.append(button)
+    sums[action] += count(name)
+    return button
+  })
+  panel.querySelector('.stat').innerHTML = sums.map((n,j) => n ?
+    '<div title="'+n+' 组"><span>'+labels[j]+'</span><b>'+(n/13.26).toFixed(1)+'%</b></div>' :
+    '').join('')
+  return {labels,cells,output:panel.querySelector('.result')}
+})
+function select(index) {
+  const [name,...rows] = hands[index]
+  panels.forEach(({labels,cells,output},i) => {
+    cells.forEach((cell,j) => cell.setAttribute('aria-pressed',j===index))
+    const [a,...ref] = rows[i]
+    const text = ref.map((v,j) => v ? labels[j]+' '+v+'%' : '').filter(Boolean).join(' · ')
+    output.innerHTML = '<strong>'+name+'</strong>'+labels[a]+' · '+count(name)+
+      ' 组<span class="compare">参考图约 '+text+'</span>'
+  })
+}
+const initial = hands.findIndex(([h]) => h===location.hash.slice(1))
+select(initial<0 ? hands.findIndex(([h]) => h==='99') : initial)
+</script>
+</body>
+</html>

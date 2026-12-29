@@ -149,10 +149,10 @@ nav {height:70px;gap:25px}
   color:var(--muted);padding:0 var(--pad);font-size:12px;
   display:flex;align-items:center;justify-content:space-between;
 }
-#settings,#switch,.details {color:var(--gold);display:inline-flex;align-items:center;gap:2px}
+#settings,nav a,.details {color:var(--gold);display:inline-flex;align-items:center;gap:2px}
 #settings {min-height:30px}
-#switch {font-size:14px;text-decoration:none;min-height:42px;white-space:nowrap}
-#switch:hover,.details:hover,#settings:hover {text-decoration:underline;text-underline-offset:4px}
+nav a {font-size:14px;text-decoration:none;min-height:42px;white-space:nowrap}
+nav a:hover,.details:hover,#settings:hover {text-decoration:underline;text-underline-offset:4px}
 .details {font-size:13px;min-height:34px}
 #route {padding:0;margin:0;list-style:none}
 .line {
@@ -415,10 +415,13 @@ h2 {font-size:21px}
   .keys {display:none}
   #finish {margin:25px auto}
 }
+@media (max-width:620px) {
+  .brand span {display:none}
+}
 @media (max-width:520px) {
   .frame {width:calc(100% - 24px)}
   nav {height:51px;gap:11px}
-  #switch {font-size:12px}
+  nav a {font-size:12px}
   #ranks {white-space:nowrap}
   #conditions {font-size:11px}
   #settings {min-height:26px}
@@ -481,6 +484,9 @@ h2 {font-size:21px}
 @media (max-width:445px) {
   #counter {display:none}
   #attempted:after {content:" / " attr(data-total);color:var(--muted);font-weight:400}
+}
+@media (max-width:420px) {
+  #tally span+span {display:none}
 }
 @media (max-width:395px) {
   nav {gap:9px}
@@ -643,6 +649,7 @@ h2 {font-size:21px}
       <span><span id="round-name">已答</span><b id="attempted"></b></span>
       <span>答对<b id="correct"></b></span>
     </div>
+    <a href="ranges.html">翻前范围</a>
     <a id="switch" href="?set=sb">小盲开池</a>
     <button id="ranks" class="outline" aria-haspopup="dialog">
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
