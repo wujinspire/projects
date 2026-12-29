@@ -94,6 +94,7 @@ td:last-child {color:var(--flat);font-weight:590}
   table {font-size:12px}
   th,td {padding:8px 2px}
   th:not(:first-child),td:not(:first-child) {min-width:49px;white-space:nowrap}
+  #paired th,#paired td {min-width:0;white-space:nowrap;font-size:clamp(11px,3.5vw,13px)}
 }
 </style>
 </head>
@@ -114,7 +115,7 @@ td:last-child {color:var(--flat);font-weight:590}
   </section>
 </div>
 <p class="summary"><b>点一格看同一手牌在两边怎么打。</b>上三角 s 为同花，下三角 o 为不同花。
-翻牌研究只用BTN 开池的 566 组和BB 跟注的 464 组，底池 5.5 BB。</p>
+翻牌研究只用 BTN 开池的 566 组和 BB 跟注的 464 组，底池 5.5 BB。</p>
 <aside><small>每格一个动作。按 1,326 个起手组合加权。百分比为这套练习设定，边界牌的 EV 未另行求解。</small>
 <a href="https://blog.gtowizard.com/poker-strategies-tournaments-vs-cash-games/" rel="noreferrer">GTO Wizard 参考图 ↗</a></aside>
 <details>
@@ -158,6 +159,23 @@ td:last-child {color:var(--flat);font-weight:590}
   </table>
   <p>全部翻牌一行按各自的发牌概率计算。分组行固定使用 7.1% 版的组内权重，便于直接比较。
   同一批牌的权益可能接近，具体下注策略仍会不同。</p>
+</details>
+<details id="paired">
+  <summary>同一张翻牌，BTN 的下注率怎么变？</summary>
+  <p>只把 BB 的 A7o、K9o、KJo 从再加注改为跟注。两边各自重算，BTN 都可以过牌或下注
+  33%、50%、66%、100% 池。表里统计的是四档合计下注率。变化一列为新版减旧版的百分点。</p>
+  <table>
+    <thead><tr><th>翻牌</th><th>9.8%</th><th>7.1%</th><th>变化</th><th>EV 差</th></tr></thead>
+    <tbody>
+<tr><td><a href="flops.html#b/Js6h4s">J♠6♥4♠</a></td><td>35.6%</td><td>36.6%</td><td>+1.0</td><td>+0.0001</td></tr>
+<tr><td><a href="flops.html#b/QsQh6d">Q♠Q♥6♦</a></td><td>59.1%</td><td>71.3%</td><td>+12.2</td><td>+0.0013</td></tr>
+    </tbody>
+  </table>
+  <p>EV 差以 BB 为单位，正数表示新版更高。固定新版双方底牌权重、BB 应对和所有后续打法，
+  只把 BTN 第一次行动换回旧版逐手策略，比较平均 EV。它衡量这一次决策，微小差别可能来自求解误差。</p>
+  <p>这里只列两张独立对照。点牌面看 7.1% 版的五个动作。
+  这张表只说明给定翻牌上的变化，不能用它推算整组。求解器的整体收敛差距最多为底池的
+  0.037%。动作 EV 接近时，频率可能随迭代而变。</p>
 </details>
 </main>
 <script>
@@ -365,6 +383,11 @@ function select(index) {
     output.innerHTML = '<strong>'+name+'</strong>'+labels[a]+' · '+count(name)+
       ' 组<span class="compare">参考图约 '+text+'</span>'
   })
+}
+if (location.hash==='#paired') {
+  const table = document.getElementById('paired')
+  table.open = true
+  table.scrollIntoView()
 }
 const initial = hands.findIndex(([h]) => h===location.hash.slice(1))
 select(initial<0 ? hands.findIndex(([h]) => h==='KJo') : initial)
