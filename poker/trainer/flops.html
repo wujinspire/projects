@@ -392,11 +392,18 @@ function groupPage(i,sub=false) {
       integer(d.n)+' 种发牌 · '+subset.length+' 种花色等价牌面')+'</section>'
   const example = '<div class="line"><span>代表牌面</span>'+
     pill('b/'+d.mid,cards(d.mid,true)+'　查看 ›')+'</div>'
+  const decision = solutions[d.mid]
+  const actions = decision ?
+    '<section class="panel"><div class="line"><h3>这张代表面 · BTN 下注 '+pct(decision.bet)+'</h3>'+
+    tag('b/'+d.mid,'看详情')+'</div>'+
+    '<div class="bars">'+decision.mix.map((v,k)=>'<div class="bar"><span>'+menu[k]+'</span>'+
+      track(v/10)+'<b>'+(v?pct(v/1000):'&lt;0.1%')+'</b></div>').join('')+'</div>'+
+    hint('仅对应上面的代表牌面，整类内部还会有差异。')+'</section>':''
   const rows = sub?'':labelTable(d.children.map(j=>({data:leaves[j],url:'l/'+j})))+
     hint('细类出现率以全部翻牌为分母。双花表示恰好两张同花色，彩虹为三种花色。')
   const all = sub?fold('列出全部 '+subset.length+' 种等价牌面',
     '<div class="links">'+subset.map(boardLink).join('')+'</div>'):''
-  return banner+example+rows+players(d)+population(d)+exactLinks(subset)+all
+  return banner+example+actions+rows+players(d)+population(d)+exactLinks(subset)+all
 }
 function boardPage(code) {
   if (!/^(?:[2-9TJQKA][shdc]){3}$/.test(code) || new Set(code.match(/../g)).size!==3)
@@ -486,6 +493,11 @@ function methods() {
     '最后得到 13 个主类、49 个细类。这些是练习用的切分，改范围或阈值可能改变边界。</p>'+
     '<p>代表牌面是与组内其他牌面的加权平均距离最小的一张。分组没有使用下注策略、'+
     'EV 或牌手样本。查单张牌时只展示该牌面的解。</p></section>'+
+    '<section class="panel"><h2>分组稳不稳</h2>'+
+    '<p>逐项把六个距离权重调高或调低 20% 后重新归一化。12 次检验中主层成员完全一致。'+
+    '细层得到 48–50 组，调整兰德指数中位数为 0.984，1 表示成员分组相同。</p>'+
+    '<p>另用不预设这七类的 HDBSCAN 做对照。改变邻域和最小群规模的 24 种设置里，'+
+    '有 12 种找到三群。未能归组的发牌概率中位数为 36.3%。分组稳定性与打法预测能力需要分开检验。</p></section>'+
     '<section class="panel"><h2>怎么算动作和剥夺</h2>'+
     '<p>BB 过牌。BTN 可过牌或下注 1.82、2.75、3.63、5.50 BB。BB 可弃、跟、加至 3 倍，'+
     'BTN 面对加注可弃或跟。转河保留过牌和 75% 池下注，限制跟注方下一街领打及后街加注。'+

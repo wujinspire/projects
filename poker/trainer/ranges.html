@@ -85,6 +85,16 @@ details p {color:var(--muted);margin-top:10px}
   nav {gap:10px}
   .summary {font-size:14px}
 }
+table {border-collapse:collapse;width:100%;font-size:14px;margin-top:12px}
+th,td {text-align:right;padding:9px 4px;border-bottom:1px solid var(--line)}
+th {color:var(--muted);font-weight:480}
+th:first-child,td:first-child {text-align:left}
+td:last-child {color:var(--flat);font-weight:590}
+@media(max-width:450px) {
+  table {font-size:12px}
+  th,td {padding:8px 2px}
+  th:not(:first-child),td:not(:first-child) {min-width:49px;white-space:nowrap}
+}
 </style>
 </head>
 <body>
@@ -121,6 +131,33 @@ details p {color:var(--muted);margin-top:10px}
   跟注 34.5%，弃牌 58.7%。计算翻牌出现率时还会扣除与公共牌冲突的组合。</p>
   <p>参考频率按官方图中各动作色块的宽度估读，边界色块读数存在像素误差。
   训练范围对每个花色一视同仁。对子、同花、不同花分别占 6、4、12 组。</p>
+</details>
+<details>
+  <summary>少做 3-bet，翻牌权益怎么变？</summary>
+  <p>下表只看 BB 跟注后的 BTN 平均摊牌权益。第一列按参考图估读的混合范围重算。
+  后两列的 BTN 范围相同，唯一改动是把 BB 的 A7o、K9o、KJo 从再加注转为跟注。
+  列名里的百分比为 BB 的再加注组合占比。</p>
+  <table>
+    <thead><tr><th>牌面</th><th>参考图</th><th>9.8%</th><th>7.1%</th></tr></thead>
+    <tbody>
+<tr><td>全部翻牌</td><td>52.76%</td><td>52.91%</td><td>52.69%</td></tr>
+<tr><td>A 高 · 中张 T 以上</td><td>55.60%</td><td>54.64%</td><td>54.00%</td></tr>
+<tr><td>A 高 · 中张 9 以下</td><td>53.50%</td><td>53.61%</td><td>53.29%</td></tr>
+<tr><td>K 高 · 中张 8 以上</td><td>53.85%</td><td>54.58%</td><td>53.52%</td></tr>
+<tr><td>Q 高 · 中张 8 以上</td><td>53.28%</td><td>52.37%</td><td>52.72%</td></tr>
+<tr><td>K/Q 高 · 中张 7 以下</td><td>51.70%</td><td>52.53%</td><td>52.17%</td></tr>
+<tr><td>J 高</td><td>52.11%</td><td>51.96%</td><td>51.72%</td></tr>
+<tr><td>T 高</td><td>51.82%</td><td>51.93%</td><td>52.48%</td></tr>
+<tr><td>9 高及以下 · 已可成顺</td><td>50.08%</td><td>51.08%</td><td>51.32%</td></tr>
+<tr><td>9 高及以下 · 未可成顺</td><td>51.40%</td><td>52.21%</td><td>52.23%</td></tr>
+<tr><td>公对 · 单张 T 以上</td><td>54.21%</td><td>53.88%</td><td>53.46%</td></tr>
+<tr><td>公对 · 单张 9 以下</td><td>52.75%</td><td>53.08%</td><td>52.91%</td></tr>
+<tr><td>单色</td><td>52.21%</td><td>52.30%</td><td>52.11%</td></tr>
+<tr><td>其他 · 公共三条</td><td>54.21%</td><td>54.31%</td><td>53.92%</td></tr>
+    </tbody>
+  </table>
+  <p>全部翻牌一行按各自的发牌概率计算。分组行固定使用 7.1% 版的组内权重，便于直接比较。
+  同一批牌的权益可能接近，具体下注策略仍会不同。</p>
 </details>
 </main>
 <script>
