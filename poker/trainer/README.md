@@ -1,11 +1,12 @@
 # 牌桌纠错
 
-从[私有站点](https://jinspire-poker.vercel.app/)开练，使用有项目权限的 Vercel 账号登录。
+从[私有站点](https://poker.jinspire.dev/)开练，使用有项目权限的 Vercel 账号登录。
+进度按域名保存在浏览器中。[原网址](https://jinspire-poker.vercel.app/)仍可用于继续旧进度。
 在电脑上也能直接打开 [index.html](index.html)。训练不需要个人牌谱。
 
 ## BTN 对 BB 的翻前范围
 
-[查看两张 13×13 表](https://jinspire-poker.vercel.app/ranges.html)，
+[查看两张 13×13 表](https://poker.jinspire.dev/ranges.html)，
 点任意一格可对照 BTN 开池和 BB 防守。场景为 NL50 六人桌、100 BB、无前注，
 BTN 开到 2.5 BB，SB 弃牌。BB 如果再加注，目标为 13 BB。
 
@@ -28,15 +29,15 @@ BB 再加注、跟注和弃牌分别有 47,026、239,156、407,168 种情况，�
 
 ## 翻牌研究
 
-[直接按价值练](https://jinspire-poker.vercel.app/flops.html#train) 或
-[看单题价值榜](https://jinspire-poker.vercel.app/flops.html#value)。
+[直接按价值练](https://poker.jinspire.dev/flops.html#train) 或
+[看单题价值榜](https://poker.jinspire.dev/flops.html#value)。
 49 张翻牌，87 题。BTN 39 题，BB 48 题。
 先选动作，再看各项 EV 和具体的手牌对照。进度保留在当前设备的浏览器中。
 
 ### 分组与求解
 
-[按概率看分组](https://jinspire-poker.vercel.app/flops.html) 或
-[按点数查牌面](https://jinspire-poker.vercel.app/flops.html#find/AK7)。
+[按概率看分组](https://poker.jinspire.dev/flops.html) 或
+[按点数查牌面](https://poker.jinspire.dev/flops.html#find/AK7)。
 直接输入 `AsKh7h` 或 `A♠K♥7♥` 查询具体花色。点数相同但同花结构不同时会单独计算。
 
 - 22,100 种翻牌归为 1,755 个花色等价类。组内权重正比于等价发牌数量乘以
@@ -70,7 +71,7 @@ BB 再加注、跟注和弃牌分别有 47,026、239,156、407,168 种情况，�
 ### 同面改范围
 
 把旧版 BB 再加注中的 A7o、K9o、KJo 全部转去跟注。再加注从 9.8% 变为 7.1%，
-弃牌率不变。[同面对照](https://jinspire-poker.vercel.app/ranges.html#paired)
+弃牌率不变。[同面对照](https://poker.jinspire.dev/ranges.html#paired)
 包含 61 张不同的主类与细类代表面及两张额外对照。两套范围独立求解。
 比较 EV 时固定新版的底牌权重、BB 回应和后续策略，仅替换 BTN 的第一次决策。
 正值表示新版在该口径下的 EV 较高。整体收敛差距不能当作个别动作的精度保证。
@@ -80,7 +81,7 @@ BB 再加注、跟注和弃牌分别有 47,026、239,156、407,168 种情况，�
 同一张牌面上的权益变化可以拆成原来的 BB 跟注范围和新增的 36 个组合。
 扣掉与翻牌及 BTN 起手牌冲突的组合，再按合法底牌对数加权。379 种含 K 的翻牌上，
 BB 摊牌权益全部提高。没有 A、K、J、9、7 的 400 种翻牌中，386 种的 BB 权益降低。
-[查看独立配对检验](https://jinspire-poker.vercel.app/flops.html#change)。
+[查看独立配对检验](https://poker.jinspire.dev/flops.html#change)。
 
 同一题在旧版是否成立，须先核对翻前能否跟注及相关下注尺度的到达率。
 3 题不再进入本节点，4 题涉及旧版使用不足 2% 的尺度。可比的 80 题中，
@@ -144,7 +145,7 @@ BB 摊牌权益全部提高。没有 A、K、J、9、7 的 400 种翻牌中，38
 
 ### 同点数换花色
 
-[同点数对照](https://jinspire-poker.vercel.app/flops.html#suits)只纳入同时有彩虹和双花解的点数。
+[同点数对照](https://poker.jinspire.dev/flops.html#suits)只纳入同时有彩虹和双花解的点数。
 一个点数有多种已解双花时，按其发牌概率平均。差值按彩虹减双花计算。
 点进点数可比较四档下注。没有求解的花色只列权益、强牌比例和波动。
 
@@ -208,12 +209,12 @@ BB 面对相同尺度取最常用动作。筛选时所比较的下注尺度在�
 - **价值榜** 可跳到指定牌面、重答和重练错题。顶部记录本轮答题情况，榜上保留最近答案。
   同一牌型和错误动作出现在至少两个翻牌组时，榜单和回顾优先提示其中单题价值最高的一类。
   进度只在本浏览器内保存。初版题目和判分规则已经更换，旧版成绩不并入新题库。
-- [小盲开池](https://jinspire-poker.vercel.app/?set=sb) 单列 12 道低张题，按同花与连张程度练习。
+- [小盲开池](https://poker.jinspire.dev/?set=sb) 单列 12 道低张题，按同花与连张程度练习。
   翻前没有可比的各动作 EV，单独判加注频率。
 
 ## 从一手推广到一类牌
 
-[拿 A♠7♣ 看转牌](https://jinspire-poker.vercel.app/?spot=a7)。
+[拿 A♠7♣ 看转牌](https://poker.jinspire.dev/?spot=a7)。
 按钮位在 J♠6♥4♠ 上打半池，大盲跟注，转牌 2♣ 再过牌。
 A 高仍有摊牌价值。此时过牌比次优动作高约 0.06 BB。下面两种比较回答不同问题。
 
@@ -225,7 +226,7 @@ A 高仍有摊牌价值。此时过牌比次优动作高约 0.06 BB。下面两�
 换成 3♣ 会带来卡顺，河牌 5 可以成顺。此时 110% 池下注比过牌多约 0.12 BB。
 第一行按到达权重平均，第二行各张牌等权。两行数据都是在限定游戏树上求得的策略。
 
-[拿 8♣7♠ 看河牌](https://jinspire-poker.vercel.app/?spot=87)。
+[拿 8♣7♠ 看河牌](https://poker.jinspire.dev/?spot=87)。
 J♦8♠3♠ 2♣ 4♥ 上大盲面对第三枪，跟 18.15 BB 后总池 63.8 BB。
 零抽水时需 28.45% 摊牌份额，这手只有 24.33%，跟注比弃牌少约 2.63 BB。
 7♠ 挡掉部分没中的黑桃听牌。若只把河牌换为 A♠，同一手牌的跟注 EV 变为约 +1.57 BB。
@@ -324,7 +325,7 @@ J♦8♠3♠ 2♣ 4♥ 上大盲面对第三枪，跟 18.15 BB 后总池 63.8 BB
 
 ### 同一频率可能对应不同范围
 
-[大盲持 A♠9♣ 面对半池](https://jinspire-poker.vercel.app/?spot=a9)。
+[大盲持 A♠9♣ 面对半池](https://poker.jinspire.dev/?spot=a9)。
 按钮位对大盲，翻牌无对子、两种花色、最高为 T 至 Q 且高低点差超过 4。
 大盲过牌后，按 67.5% 底池分隔大小注，两站共 920 次机会。
 
@@ -379,4 +380,5 @@ vercel link --project jinspire-poker --scope jinwu76-gmailcoms-projects --yes
 vercel deploy --prod --scope jinwu76-gmailcoms-projects
 ```
 
-发布后用未登录的浏览器打开首页和 `/index.html`，确认两处都转到 Vercel 登录页。
+发布后检查 `poker.jinspire.dev` 的首页、`/index.html`、`/ranges.html`、`/flops.html`
+和 `/flop-data.js`，确认未登录访问均转到 Vercel 登录页。
