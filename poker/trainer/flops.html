@@ -676,15 +676,25 @@ function compareChoices() {
   const absent = tests.filter(t=>t.state==='preflop')
   const rare = tests.length-usable.length-absent.length
   const ok = usable.filter(t=>t.bestWithin).length
-  const same = usable.filter(t=>t.best===training.find(q=>q.rank===t.rank).best).length
+  const ranked = [...training].sort((a,b)=>a.rank-b.rank)
+  const same = usable.filter(t=>t.best===ranked[t.rank-1].best).length
   const changed = usable.filter(t=>t.habitWithin).length
+  const repeat = ranked.filter(q=>STUDY.refined?.[q.rank])
+  const edge = usable.filter(t=>{
+    const x = STUDY.refined?.[t.rank]
+    return x?.old && (x.old.habit_loss<=.05)!==t.habitWithin
+  }).length
+  const fresh = repeat.filter(q=>STUDY.refined[q.rank].new.accepted.join()!==q.accept.join()).length
+  const precision = repeat.length?hint('对同样的 15 张翻牌提高精度复算，覆盖 '+repeat.length+
+    ' 道题。新版有 '+fresh+' 题的备选动作、旧版有 '+edge+' 题的参照动作跨过 0.05 BB 判分线。'+
+    '统计和排名沿用初次求解，答题后可展开比较。'):''
   return '<section class="panel"><h2>范围改了，答案会变吗？</h2>'+
     '<p>另按 BB 再加注 9.8% 重新求解相同的 61 张代表面和两张对照。'+
     '在 '+training.length+' 题中，'+absent.length+' 题在旧版翻前会被 3-bet，'+
     rare+' 题有相关尺度使用不到 2%，均不计入比较。</p>'+
     '<p>其余 '+usable.length+' 题里，'+same+' 题两版最佳动作相同。另有 '+(ok-same)+
     ' 题的新版最佳动作在旧版也可接受。新版要避免的动作有 '+changed+' 个在旧版落入容差。</p>'+
-    hint('只对比本手和同一行动路线。容差按各版收敛差距计算，两版的混合频率仍可能很不同。')+
+    hint('只对比本手和同一行动路线。容差按各版收敛差距计算，两版的混合频率仍可能很不同。')+precision+
     '<a href="ranges.html#paired">查看同面范围对照 ›</a></section>'
 }
 function checkOrder() {
@@ -747,6 +757,10 @@ function comparePreflop(b) {
     '<td>'+pct(now[i])+'</td><td>'+sign(now[i]-t.oldMix[i])+'</td></tr>').join('')
   const detail = '<table><thead><tr><th>BTN 动作</th><th>9.8%</th><th>7.1%</th>'+
     '<th>变化</th></tr></thead><tbody>'+actions+'</tbody></table>'
+  const again = t.recheck
+  const tested = again?hint('提高求解精度后，BTN 总下注率从旧版的 '+pct(again.old)+
+    ' 变为新版的 '+pct(again.new)+'。两次复算的整体收敛差距均不超过底池的 '+
+    pct(Math.ceil(again.gap*100000)/100000,3)+'。'):''
   const body = '<table><thead><tr><th>BB 再加注</th><th>BTN 权益</th><th>BTN 下注</th></tr></thead>'+
     '<tbody><tr><td>9.8%</td><td>'+pct(t.oldEq)+'</td><td>'+pct(t.oldBet)+'</td></tr>'+
     '<tr><td>7.1%</td><td>'+pct(boards[b].btn.eq)+'</td><td>'+pct(info.bet)+'</td></tr></tbody></table>'
@@ -754,7 +768,7 @@ function comparePreflop(b) {
     '<p>变化以百分点计。BTN 总下注率变化 '+sign(diff)+' 个百分点。'+
     '固定新版底牌权重、BB 回应和后续策略，只对比 BTN 首次决策，新版减旧版为 '+
     (t.ev>=0?'+':'')+t.ev.toFixed(4)+' BB。</p>'+
-    hint((t.weight?'独立检验面。':'')+'不同范围各自求解。EV 差很小时，需考虑求解误差。')+
+    hint((t.weight?'独立检验面。':'')+'不同范围各自求解。EV 差很小时，需考虑求解误差。')+tested+
     (t.weight?tag('change','看其他新面 ›'):'<a href="ranges.html#paired">看其他对照 ›</a>'))
 }
 function checkRangePattern(more=true) {
@@ -982,7 +996,11 @@ function explanation(q) {
   const chosen = response(q)
   const lost = q.ev[q.best]-q.ev[chosen]
   const penalty = q.ev[q.best]-q.ev[q.mistake]
-  const heading = chosen===q.best?'拿到最高 EV':passed(q)?'EV 接近，算答对':'这次少了 '+lost.toFixed(2)+' BB'
+  const refined = STUDY.refined?.[q.rank]?.new
+  const edge = q.ev.map((_,i)=>i).filter(i=>refined &&
+    refined.accepted.includes(i)!==q.accept.includes(i))
+  const heading = edge.includes(chosen)?'临界动作，沿用原评分':
+    chosen===q.best?'拿到最高 EV':passed(q)?'EV 接近，算答对':'这次少了 '+lost.toFixed(2)+' BB'
   const lesson = q.size || q.accept.length===1?'':q.mistake===0?'重点是别过牌。':
     q.error==='下注过大'?'缩小尺度。':q.error==='下注过小'?'加大尺度。':''
   const result = lesson+action(q,q.best)+'比'+action(q,q.mistake)+'高 '+penalty.toFixed(2)+' BB。'
@@ -1005,13 +1023,19 @@ function explanation(q) {
       pct(d.conditional[1])+'。'
   }
   const head = '<div class="reveal-line"><b class="'+(passed(q)?'positive':'negative')+'">'+
-    heading+'</b><small>最优 · '+action(q,q.best)+'</small></div>'
-  const other = q.accept.filter(i=>i!==q.best)
+    heading+'</b><small>建议 · '+action(q,q.best)+'</small></div>'
+  const other = q.accept.filter(i=>i!==q.best && !edge.includes(i))
   const rare = !q.size && other.some(i=>i>0 && solutions[q.board].response[i-1].freq<.02)
   const ok = !other.length?'':hint(other.map(i=>action(q,i)).join('、')+
     '也在判分容差内。'+(rare?'其中有的尺度全范围使用不到 2%，回应估计较不稳定。':''))
+  const boundary = edge.map(i=>{
+    const delta = Math.max(...refined.ev)-refined.ev[i]
+    return hint(action(q,i)+'与最高 EV 的差距，初算 '+pay(q.ev[q.best]-q.ev[i])+
+      ' BB，复算 '+pay(delta)+' BB，跨过 0.05 BB 判分线。'+
+      (q.accept.includes(i)?'保留原得分。':'原评分不变。')+'本手建议'+action(q,q.best)+'。')
+  }).join('')
   return '<section class="comment" aria-live="polite">'+head+
-    '<p><b>'+describeHand(q)+'</b>。'+result+note+'</p>'+ok+'</section>'
+    '<p><b>'+describeHand(q)+'</b>。'+result+note+'</p>'+boundary+ok+'</section>'
 }
 function otherRange(q) {
   const t = STUDY.stability?.[q.rank-1]
@@ -1024,13 +1048,19 @@ function otherRange(q) {
   const note = q.best===t.best?'两版的最高 EV 动作相同。':
     t.bestWithin?'两版最高 EV 动作不同，新版的选择在旧版也可接受。':
     '本版最佳动作在旧版比最高 EV 低 '+pay(t.oldCostBest)+' BB。'
-  const changed = t.habitWithin?'旧版选'+action(q,q.mistake)+'也算对。':''
+  const c = STUDY.refined?.[q.rank]
+  const edge = c?.old && c.old.accepted.includes(q.mistake)!==t.habitWithin
+  const changed = !edge && t.habitWithin?'旧版选'+action(q,q.mistake)+'也算对。':''
   const low = t.low.length ? '旧版有相关下注尺度使用不到 2%，低频分支应谨慎解读。':''
+  const boundary = edge?'旧版的两次结果分处 0.05 BB 判分线两侧，这个选择接近临界。':''
+  const extra = c?.old ? hint('用更严格的收敛目标复算，'+action(q,q.mistake)+
+    '在旧版损失 '+pay(c.old.habit_loss)+' BB，新版损失 '+pay(c.new.habit_loss)+
+    ' BB。'+boundary+'练习仍按原解计分。'):''
   const body = '<table><thead><tr><th>BB 再加注</th><th>最优动作</th><th>照搬损失</th></tr></thead>'+
     '<tbody><tr><td>9.8%</td><td>'+action(q,t.best)+'</td><td>'+pay(t.oldCostHabit)+'</td></tr>'+
     '<tr><td>7.1%</td><td>'+action(q,q.best)+'</td><td>'+pay(t.newCostHabit)+'</td></tr></tbody></table>'
   return fold(title,body+hint('固定本手与行动路线。两行都看选择'+action(q,q.mistake)+
-    '比各自最优动作少多少 BB。'+note+changed+low))
+    '比各自最优动作少多少 BB。'+note+changed+low)+extra)
 }
 function evidence(q) {
   const compare = q.contrast?

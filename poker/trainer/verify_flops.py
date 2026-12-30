@@ -317,6 +317,28 @@ def validate_changes(data: dict) -> None:
         assert record["higher"] == sum(d > 0 for d in change.values())
         assert record["lower5"] == sum(d <= -.05 for d in change.values())
         assert record["higher5"] == sum(d >= .05 for d in change.values())
+    checks = data["refined"]
+    selected = {t["board"] for t in checks.values()}
+    assert len(selected) == 15 and len(checks) == 29
+    assert selected == {b for b, row in data["paired"].items() if "recheck" in row}
+    for b in selected:
+        info = data["paired"][b]["recheck"]
+        assert 0 <= info["old"] <= 1 and 0 <= info["new"] <= 1
+        assert 0 < info["gap"] <= 0.00015
+    for q in data["training"]:
+        if q["board"] not in selected:
+            assert q["rank"] > 10
+            continue
+        control = checks[str(q["rank"])]
+        assert control["hand"] == q["hand"] and control["board"] == q["board"]
+        assert control["new"]["original_loss"] < .001
+        assert control["new"]["habit_loss"] >= .08
+        for v in (control["new"], control["old"]):
+            ev = v["ev"]
+            assert len(ev) == len(q["ev"]) and max(ev) == ev[v["best"]]
+            assert abs(v["original_loss"] - (max(ev) - ev[q["best"]])) < 1e-6
+            assert abs(v["habit_loss"] - (max(ev) - ev[q["mistake"]])) < 1e-6
+            assert v["accepted"] == [i for i, x in enumerate(ev) if x >= max(ev) - .05]
 
 
 def validate_order(data: dict) -> None:
@@ -350,5 +372,6 @@ if __name__ == "__main__":
         "1,755 boards, 13 families, 49 groups,",
         len(payload["solutions"]), "solves,",
         len(payload["training"]), "drills,",
-        len(payload["paired"]) + len(payload["cross"]["boards"]), "paired checks",
+        len(payload["paired"]) + len(payload["cross"]["boards"]), "paired checks,",
+        len(payload["refined"]), "precision checks",
     )
